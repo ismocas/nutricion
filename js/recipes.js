@@ -1,6 +1,7 @@
 // Recetas: macros, alérgenos, cantidades y ración propuesta.
 import { RECIPE_DATA, ALLERGENS } from "./recipes-data.js";
 import { RECIPES_ES } from "./recipes-es.js";
+import { RECIPES_MUNDO } from "./recipes-mundo.js";
 import { tagsOf, ALSO_DESSERT } from "./recipe-tags.js";
 import { getFood, norm, pluralize } from "./foods.js";
 import { ingredient, getKitchen, hasStove } from "./kitchen.js";
@@ -32,7 +33,7 @@ let cache = null;
 
 // Se calcula la primera vez que hace falta y se guarda en memoria
 export function allRecipes() {
-  cache ??= [...RECIPE_DATA, ...RECIPES_ES].map((data) => {
+  cache ??= [...RECIPE_DATA, ...RECIPES_ES, ...RECIPES_MUNDO].map((data) => {
     const r = { serves: 1, ...data, ...tagsOf(data) }; // si no dice otra cosa, está escrita para 1 persona
     if (ALSO_DESSERT.includes(r.id)) r.meals = [...r.meals, "postre"];
     const ings = r.ing.map(parseIng).map((i) => ({ ...i, name: cleanName(i.id), cat: getFood(i.id)?.cat }));
@@ -229,8 +230,9 @@ const roundGrams = (g) => (g >= 50 ? Math.round(g / 5) * 5 : Math.round(g));
 function scaleText(text, k) {
   const m = text.match(/^(½|\d+) (\S+)(.*)$/);
   if (!m) return text;
-  const n = (m[1] === "½" ? 0.5 : Number(m[1])) * k;
+  let n = (m[1] === "½" ? 0.5 : Number(m[1])) * k;
   if (m[2] === "g") return `${fmt(roundGrams(n))} g${m[3]}`;
+  if (/^(pizca|hoja|rama|trozo|sobre)s?$/.test(m[2])) n = Math.max(1, Math.round(n)); // no hay "1¼ pizcas"
   const c = countText(n);
   const word = m[2].replace(/s$/, ""); // "2 vasos" → vaso
   return `${c.text} ${c.plural ? pluralize(word, 2) : word}${m[3]}`;

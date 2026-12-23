@@ -38,7 +38,7 @@ const GROUPS = [
   ["lacteo", (i) => DAIRY.includes(i.cat)],
   ["fruto seco", (i) => i.cat === "Frutos secos y semillas" && !i.id.startsWith("semillas")],
   ["seta", (i) => /^(champinones|seta|portobello|shiitake|boletus|niscalos)/.test(i.id)],
-  ["picante", (i) => /guindilla|picante|cayena|chile|jalapeno|tabasco|sriracha/.test(i.id)],
+  ["picante", (i) => /guindilla|picante|cayena|chile|jalapeno|tabasco|sriracha|gochujang|kimchi|pasta-de-curry/.test(i.id)],
 ];
 
 // { ids: ingredientes de la receta que coinciden, named: si el plato va justo de eso }
@@ -59,7 +59,7 @@ export function dietBans(diet, i) {
   if (!diet || diet === "omnivora") return false;
   if (MEAT.includes(i.cat) || /caldo-de-(pollo|carne|jamon)|manteca-|gelatina-neutra/.test(i.id)) return true;
   if (diet === "pescetariana") return false;
-  if (isFish(i) || /caldo-de-pescado|salsa-de-(pescado|ostras)/.test(i.id)) return true;
+  if (isFish(i) || /caldo-de-pescado|salsa-de-(pescado|ostras)|salsa-perrins|kimchi/.test(i.id)) return true;
   if (diet === "vegetariana") return false;
   // Vegana
   return i.cat === "Huevos" || DAIRY.includes(i.cat) || i.id === "miel" || i.id === "pesto" || i.id === "noquis" || allergensInFood(i).some((a) => a === "Leche" || a === "Huevo");
