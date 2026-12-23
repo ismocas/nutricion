@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nutrición</title>
+  <meta name="description" content="Registro de alimentación, macros, cocina y lista de la compra.">
+  <!-- Que Google y otros buscadores no la muestren -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0b0c">
+  <meta name="color-scheme" content="dark">
+
+  <!-- Instalable / pantalla completa en iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nutrición">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar__brand">
+        <span class="topbar__mark" aria-hidden="true"></span>
+        <span class="topbar__title" id="screen-title">Hoy</span>
+      </div>
+      <span class="topbar__date" id="today-date"></span>
+    </header>
+
+    <main class="screen" id="screen" tabindex="-1"></main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Secciones"></nav>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
