@@ -1,6 +1,6 @@
 // Cuestionario inicial + pantalla de resultados.
 // Se abre a pantalla completa por encima de la app.
-import { ageFrom, navyBodyFat, minHealthyWeight, isUnderweight, LOSS_RATE, GAIN, KCAL_FLOOR, LABELS } from "./nutrition.js";
+import { ageFrom, navyBodyFat, minHealthyWeight, isUnderweight, estimateWeight, needsRealWeight, LOSS_RATE, GAIN, KCAL_FLOOR, LABELS } from "./nutrition.js";
 import { getProfile, saveProfile, getTargets, setManualTargets, clearManualTargets, fmt } from "./profile.js";
 import { SHOPS } from "./shops.js";
 import { restoreBackup } from "./backup.js";
@@ -10,6 +10,7 @@ let root, d, idx, visible, busy = false, editing = false, lastPct = 0;
 let birthParts = {};
 let onClose = null;
 let fromProfile = false;
+let only = null; // si se abre para cambiar un solo dato, los pasos que se enseñan
 let manualOpen = false, manualDraft = null;
 
 // ---------- Utilidades ----------
@@ -44,14 +45,15 @@ const chips = (key, list, { multi = false, num: isNum = false, grid = false } = 
   </div>`;
 
 // Número grande + deslizador
-const bignum = ({ key, unit, min, max, step, placeholder }) => `
+// "start" es donde espera la barra mientras no hay dato: así nadie guarda un valor que no ha puesto
+const bignum = ({ key, unit, min, max, step, placeholder, start }) => `
   <div class="bignum">
     <input class="bignum__input" data-bind="${key}" type="text" inputmode="decimal" autocomplete="off"
            value="${d[key] ?? ""}" placeholder="${placeholder ?? ""}" aria-label="${unit}">
     <span class="bignum__unit">${unit}</span>
   </div>
-  <input class="range" type="range" data-bind="${key}" min="${min}" max="${max}" step="${step}"
-         value="${d[key] ?? placeholder ?? min}" aria-label="${unit}">`;
+  <input class="range ${start != null && d[key] == null ? "is-empty" : ""}" type="range" data-bind="${key}" min="${min}" max="${max}" step="${step}"
+         value="${d[key] ?? start ?? placeholder ?? min}" aria-label="${unit}">`;
 
 // Campo de texto con etiqueta
 const field = ({ key, label, hint, unit = "cm", text = false, placeholder = "0" }) => `
@@ -181,12 +183,29 @@ const STEPS = [
   {
     id: "body", block: "Sobre ti",
     title: "Tu altura y peso",
-    sub: "Si puedes, pésate por la mañana y en ayunas.",
-    init: () => { d.height ??= d.sex === "m" ? 163 : 176; d.weight ??= d.sex === "m" ? 62 : 75; },
-    valid: () => d.height >= 120 && d.height <= 230 && d.weight >= 35 && d.weight <= 250,
+    sub: "Escríbelos o mueve la barra. Si puedes, pésate por la mañana y en ayunas.",
+    valid: () => d.height >= 120 && d.height <= 230 && (d.weightEst || (d.weight >= 35 && d.weight <= 250)),
     render: () => `
-      <div class="measure"><p class="group__label">Altura</p>${bignum({ key: "height", unit: "cm", min: 140, max: 210, step: 1 })}</div>
-      <div class="measure"><p class="group__label">Peso</p>${bignum({ key: "weight", unit: "kg", min: 40, max: 160, step: 0.5 })}</div>`,
+      <div class="measure"><p class="group__label">Altura</p>${bignum({ key: "height", unit: "cm", min: 140, max: 210, step: 1, placeholder: "0", start: d.sex === "m" ? 163 : 176 })}</div>
+      <div class="measure"><p class="group__label">Peso</p>${d.weightEst
+        ? `<p class="measure__est">Lo calcularemos por ti en la siguiente pantalla.</p>
+           <button class="btn btn--text btn--block" data-act="weight-known">Sí sé mi peso</button>`
+        : `${bignum({ key: "weight", unit: "kg", min: 40, max: 160, step: 0.5, placeholder: "0", start: d.sex === "m" ? 62 : 75 })}
+           <button class="btn btn--text btn--block measure__alt" data-act="weight-est">No sé mi peso</button>`}</div>`,
+  },
+  {
+    id: "build", block: "Sobre ti", when: () => d.weightEst,
+    title: "¿Cómo es tu complexión?",
+    sub: "Elige la que más se te parezca. El peso es aproximado y puede fallar por varios kilos: cuando te peses, podrás poner el real.",
+    init: () => { if (d.build) d.weight = estimateWeight(d); },
+    valid: () => !!d.build,
+    render: () => opts("build", [
+      { value: "delgada", label: "Delgada", desc: "Poco volumen" },
+      { value: "media", label: "Media", desc: "Ni delgada ni con kilos de más" },
+      { value: "fuerte", label: "Fuerte", desc: "Con bastante músculo" },
+      { value: "algo", label: "Con algo de sobrepeso", desc: "Unos kilos de más" },
+      { value: "bastante", label: "Con bastante sobrepeso", desc: "Bastantes kilos de más" },
+    ].map((o) => ({ ...o, desc: `${o.desc} · ≈&nbsp;${fmt(estimateWeight({ ...d, build: o.value }))}&nbsp;kg` }))),
   },
   {
     id: "bfMode", block: "Composición corporal",
@@ -262,13 +281,15 @@ const STEPS = [
   {
     id: "goal", block: "Objetivo",
     title: "¿Cuál es tu objetivo?",
-    valid: () => !!d.goal && !(d.goal === "perder" && isUnderweight(d)),
+    valid: () => !!d.goal && !(d.goal === "perder" && (isUnderweight(d) || needsRealWeight(d))),
     render: () => opts("goal", [
       { value: "perder", label: "Perder grasa", desc: "Comer algo por debajo de tu gasto, cuidando el músculo" },
       { value: "mantener", label: "Mantener mi peso", desc: "Comer lo que gastas" },
       { value: "ganar", label: "Ganar músculo", desc: "Un pequeño superávit para construir músculo" },
     ]),
-    live: () => (d.goal === "perder" && isUnderweight(d)
+    live: () => (d.goal === "perder" && needsRealWeight(d)
+      ? '<span class="warn">Si eres de complexión delgada, necesitamos tu peso real antes de proponerte perder: puede que no te convenga. Pésate o elige otro objetivo.</span>'
+      : d.goal === "perder" && isUnderweight(d)
       ? `<span class="warn">Con tu altura, ${fmt(d.weight)} kg ya está por debajo de lo saludable, así que perder más no te conviene. Elige mantener o ganar y, si te preocupa tu peso, habla con un profesional de la salud.</span>`
       : ""),
   },
@@ -306,7 +327,7 @@ const STEPS = [
     },
   },
   {
-    id: "target", block: "Objetivo", when: () => d.goal !== "mantener",
+    id: "target", block: "Objetivo", when: () => d.goal !== "mantener" && !d.weightEst, // sin peso real, la fecha no significaría nada
     title: "¿Tienes un peso objetivo?",
     sub: "Opcional. Te daremos una fecha aproximada.",
     skip: "No tengo uno",
@@ -382,9 +403,10 @@ const STEPS = [
 ];
 
 // ---------- Abrir / cerrar ----------
-export function openOnboarding({ results = false, onDone } = {}) {
+export function openOnboarding({ results = false, steps = null, onDone } = {}) {
   const saved = getProfile();
   editing = !!saved;
+  only = steps;
   onClose = onDone;
   loadDraft();
 
@@ -402,7 +424,7 @@ export function openOnboarding({ results = false, onDone } = {}) {
   });
 
   if (results) { fromProfile = true; renderResults(true); }
-  else { fromProfile = false; idx = 0; lastPct = 0; render(1); }
+  else { fromProfile = !!only; idx = 0; lastPct = 0; render(1); }
 }
 
 function loadDraft() {
@@ -423,7 +445,7 @@ function close() {
 }
 
 // ---------- Cuestionario ----------
-const visibleSteps = () => STEPS.filter((s) => !s.when || s.when());
+const visibleSteps = () => STEPS.filter((s) => (!only || only.includes(s.id)) && (!s.when || s.when()));
 const current = () => visible[idx];
 
 function render(dir) {
@@ -450,7 +472,7 @@ function render(dir) {
       </div>
     </div>
     <div class="ob__foot">
-      <button class="btn btn--primary btn--block" data-act="next">${s.cta || (isLast ? "Ver mis resultados" : "Continuar")}</button>
+      <button class="btn btn--primary btn--block" data-act="next">${s.cta || (isLast ? (only ? "Guardar" : "Ver mis resultados") : "Continuar")}</button>
       ${s.skip ? `<button class="btn btn--text btn--block" data-act="skip">${s.skip}</button>` : ""}
       ${s.id === "welcome" && !editing ? '<button class="btn btn--text btn--block" data-act="restore">Ya tengo una copia</button>' : ""}
     </div>`;
@@ -489,6 +511,7 @@ function go(delta) {
 
 function finish() {
   // Limpia respuestas que ya no aplican
+  if (d.weightEst) delete d.targetWeight; else { delete d.weightEst; delete d.build; }
   if (d.bfMode !== "known") delete d.bodyFat;
   if (d.bfMode !== "tape") { delete d.waist; delete d.neck; delete d.hip; }
   if (d.sex === "h") delete d.hip;
@@ -497,6 +520,7 @@ function finish() {
   if (d.goal !== "ganar") delete d.experience;
   saveProfile(d);
   editing = true;
+  only = null;
   renderResults(true);
 }
 
@@ -522,12 +546,18 @@ function onClick(e) {
   if (act === "back") return go(-1);
   if (act === "next") return t.disabled ? undefined : go(1);
   if (act === "restore") return restoreBackup();
+  if (act === "weight-est" || act === "weight-known") {
+    d.weightEst = act === "weight-est";
+    d.weight = null;
+    return render(0);
+  }
   if (act === "skip") { current().onSkip?.(); return go(1); }
 
   if (t.dataset.opt) {
     const key = t.dataset.opt;
     d[key] = t.hasAttribute("data-num") ? Number(t.dataset.value) : t.dataset.value;
     root.querySelectorAll(`[data-opt="${key}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+    if (key === "build") d.weight = estimateWeight(d);
     const s = current();
     if (s.rerender) { const y = root.querySelector(".ob__body").scrollTop; render(0); root.querySelector(".ob__body").scrollTop = y; return; }
     refresh();
@@ -580,7 +610,7 @@ function onInput(e) {
   d[key] = n;
   root.querySelectorAll(`[data-bind="${key}"]`).forEach((o) => {
     if (o !== el && n != null) o.value = n;
-    if (o.classList.contains("range")) paintRange(o);
+    if (o.classList.contains("range")) { o.classList.toggle("is-empty", n == null); paintRange(o); }
     if (o.classList.contains("bignum__input")) fitBignum(o);
   });
   refresh();
@@ -682,6 +712,7 @@ function renderResults(animate = false) {
             ${c.adjust ? `<div class="calc__row"><span>Ajuste por tu objetivo<small>${c.adjust < 0 ? "Déficit" : "Superávit"} para ${LABELS.goal[p.goal].toLowerCase()}</small></span><b>${signed(c.adjust)}</b></div>` : ""}
             <div class="calc__row calc__row--total"><span>Tu objetivo</span><b class="copper">${fmt(c.kcal)} kcal</b></div>
           </div>
+          ${p.weightEst ? `<p class="muted calc__est">Calculado con un peso estimado de ${fmt(p.weight)} kg. Cuando te peses, ponlo en tu perfil y se ajustará todo.</p>` : ""}
           <hr class="divider">
           <ul class="explain">
             <li><b>Proteína:</b> ${fmt(c.proteinPerKg)} g por kg${refNote}. Protege el músculo y sacia.</li>

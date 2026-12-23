@@ -8,6 +8,7 @@ import { renderCocina, handleCocinaAction } from "./cocina.js";
 import { renderRecetas, handleRecetasAction, handleRecetasInput } from "./recetas.js";
 import { renderCompra, handleCompraAction, handleCompraInput, handleCompraEnter } from "./compra.js";
 import { openShopSheet } from "./shopsheet.js";
+import { openOnboarding } from "./onboarding.js";
 import { saveBackup, restoreBackup, lastBackupText } from "./backup.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -98,7 +99,9 @@ export const screens = {
           <div class="list">
             ${row("Edad", `${c.age} años`)}
             ${row("Altura", `${fmt(p.height)} cm`)}
-            ${row("Peso", `${fmt(p.weight)} kg`)}
+            ${p.weightEst
+              ? `<button class="list__row list__row--btn" data-action="weight"><span>Peso estimado</span><b>≈ ${fmt(p.weight)} kg<em class="list__cta list__cta--sub">Poner el real</em></b></button>`
+              : row("Peso", `${fmt(p.weight)} kg`)}
             ${row("% de grasa", c.bf != null ? `${fmt(c.bf)} %` : "—")}
             ${p.targetWeight ? row("Peso objetivo", `${fmt(p.targetWeight)} kg`) : ""}
             ${row("Día a día", LABELS.job[p.job])}
@@ -140,6 +143,7 @@ export const screens = {
     onAction: (action, el, route) => {
       const keep = () => route({ keepScroll: true });
       if (action === "shops") openShopSheet({ onDone: keep });
+      if (action === "weight") openOnboarding({ steps: ["body", "build"], onDone: keep });
       if (action === "backup-save") saveBackup().then((ok) => ok && keep());
       if (action === "backup-restore") restoreBackup();
     },

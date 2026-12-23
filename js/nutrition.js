@@ -91,6 +91,18 @@ const round = (n, step = 1) => Math.round(n / step) * step;
 export const minHealthyWeight = (height) => Math.ceil(HEALTHY_BMI_MIN * (height / 100) ** 2 * 2) / 2;
 export const isUnderweight = (p) => p.weight < minHealthyWeight(p.height);
 
+// Peso aproximado para quien no lo sabe: un IMC típico de cada complexión, aplicado a su altura
+const BUILD_BMI = {
+  h: { delgada: 20, media: 23.5, fuerte: 26.5, algo: 28.5, bastante: 34 },
+  m: { delgada: 19.5, media: 22.5, fuerte: 25, algo: 28, bastante: 34 },
+};
+export function estimateWeight({ sex, height, build }) {
+  const bmi = BUILD_BMI[sex]?.[build];
+  return bmi && height ? Math.round(bmi * (height / 100) ** 2) : null;
+}
+// Peso estimado y complexión delgada: podría estar ya por debajo de lo saludable sin que lo sepamos
+export const needsRealWeight = (p) => !!p.weightEst && p.build === "delgada";
+
 // ---------- Cálculo principal ----------
 export function calculate(p) {
   const kg = p.weight;
@@ -121,6 +133,8 @@ export function calculate(p) {
   let weeklyKg = 0; // cambio de peso esperado por semana (negativo = pérdida)
   if (p.goal === "perder" && isUnderweight(p)) {
     warnings.push("Con tu altura, tu peso ya está por debajo de lo saludable, así que no te proponemos comer menos de lo que gastas. Si te preocupa tu peso, habla con un profesional de la salud.");
+  } else if (p.goal === "perder" && needsRealWeight(p)) {
+    warnings.push("Sin saber tu peso real y con una complexión delgada, no te proponemos comer menos de lo que gastas. Pésate y ponlo en tu perfil para calcularlo bien.");
   } else if (p.goal === "perder") {
     const wanted = (kg * (LOSS_RATE[p.pace] ?? LOSS_RATE.moderado) * KCAL_PER_KG_FAT) / 7;
     let deficit = wanted;
