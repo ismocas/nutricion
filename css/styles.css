@@ -861,6 +861,8 @@ input[type="date"] { color-scheme: dark; }
 .rc--pick { border-color: rgba(192,122,70,0.38); background: linear-gradient(160deg, rgba(192,122,70,0.09), var(--surface) 60%); }
 .rc__why { font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--copper-hi); }
 .rc__note { font-size: 12.5px; color: var(--warn); }
+.bad-note { margin-top: 10px; font-size: 13.5px; line-height: 1.45; color: var(--warn); }
+.bad-note--soft { color: var(--text-3); }
 .ri__name { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .ri__mark { flex: none; align-self: center; width: 16px; height: 16px; }
 .ri__mark svg { display: block; width: 16px; height: 16px; fill: none; stroke: var(--ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
