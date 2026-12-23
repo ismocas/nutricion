@@ -46,7 +46,7 @@ const iconFor = (d) => ICON_WORDS.find(([, re]) => re.test(norm(d.name) + " "))?
 const SHELLFISH = ["gambas-y-langostinos", "mejillones", "calamares", "pulpo", "sepia"];
 const MORE = {
   Gluten: ["pan-blanco-barra", "pan-de-molde-blanco", "pan-de-molde-integral", "biscotes-pan-tostado", "muesli", "cereales-tipo-corn-flakes", "cereales-de-chocolate", "harina-de-trigo", "pan-rallado", "croissant", "magdalena", "galletas-tipo-maria", "galletas-digestive", "pasta-cocida", "pasta-integral-cocida", "pasta-fresca-rellena", "cuscus-cocido", "bebida-de-avena", "surimi-palitos-de-cangrejo", "hamburguesa-de-ternera", "hamburguesa-de-pollo", "salchichas-frescas-de-cerdo", "salchichas-de-pollo-o-pavo", "donut-glaseado", "tarta-de-queso", "galletas-de-chocolate-cookies", "barrita-de-cereales", "cerveza", "cerveza-sin-alcohol", "macarrones-con-tomate", "espaguetis-a-la-bolonesa", "salmorejo", "filete-empanado", "croquetas", "empanadilla-de-atun", "sandwich-mixto", "pizza-margarita", "hamburguesa-completa", "sushi-maki"],
-  Lactosa: ["mantequilla", "margarina", "crema-de-cacao-con-avellanas", "chocolate-con-leche", "helado-de-vainilla", "donut-glaseado", "tarta-de-queso", "galletas-de-chocolate-cookies", "croissant", "magdalena", "batido-de-chocolate", "cafe-con-leche", "proteina-whey", "barrita-proteica", "pizza-margarita", "croquetas", "sandwich-mixto", "hamburguesa-completa", "pure-de-patatas", "pasta-fresca-rellena", "pechuga-de-pavo-en-lonchas", "mortadela", "salchichas-de-pollo-o-pavo", "salchichas-frescas-de-cerdo"],
+  Leche: ["crema-de-verduras", "barrita-de-cereales", "mantequilla", "margarina", "crema-de-cacao-con-avellanas", "chocolate-con-leche", "helado-de-vainilla", "donut-glaseado", "tarta-de-queso", "galletas-de-chocolate-cookies", "croissant", "magdalena", "batido-de-chocolate", "cafe-con-leche", "proteina-whey", "barrita-proteica", "pizza-margarita", "croquetas", "sandwich-mixto", "hamburguesa-completa", "pure-de-patatas", "pasta-fresca-rellena", "pechuga-de-pavo-en-lonchas", "mortadela", "salchichas-de-pollo-o-pavo", "salchichas-frescas-de-cerdo"],
   Huevo: ["mayonesa", "mayonesa-ligera", "magdalena", "croissant", "tortilla-de-patatas", "tortilla-francesa", "huevos-revueltos", "ensaladilla-rusa", "filete-empanado", "croquetas", "donut-glaseado", "tarta-de-queso", "helado-de-vainilla", "galletas-de-chocolate-cookies", "salmorejo", "pasta-fresca-rellena", "surimi-palitos-de-cangrejo", "empanadilla-de-atun"],
   "Frutos secos": ["muesli", "crema-de-cacao-con-avellanas", "bebida-de-almendras", "barrita-de-cereales", "barrita-proteica", "chocolate-negro-70", "chocolate-con-leche", "galletas-de-chocolate-cookies"],
   Cacahuete: ["cacahuetes", "mezcla-de-frutos-secos", "barrita-de-cereales", "barrita-proteica"],
@@ -55,15 +55,21 @@ const MORE = {
   Soja: ["bebida-de-soja", "edamame", "soja-texturizada", "tempeh", "sushi-maki", "proteina-vegetal", "barrita-proteica"],
   "Sésamo": ["hummus", "hamburguesa-completa"],
 };
-const NO_LACTOSE = ["bebida-de-soja", "bebida-de-avena", "bebida-de-almendras", "leche-sin-lactosa-semidesnatada"];
+// La leche sin lactosa sí cuenta: quien tiene alergia a la leche no puede tomarla
+const NO_MILK = ["bebida-de-soja", "bebida-de-avena", "bebida-de-almendras"];
 const BY_CAT = {
-  Lactosa: (i) => ["Lácteos", "Quesos"].includes(i.cat) && !NO_LACTOSE.includes(i.id),
+  Leche: (i) => ["Lácteos", "Quesos"].includes(i.cat) && !NO_MILK.includes(i.id),
   Huevo: (i) => i.cat === "Huevos",
   "Frutos secos": (i) => i.cat === "Frutos secos y semillas" && !/^(semillas|cacahuetes|crema-de-cacahuete|coco)/.test(i.id),
   Pescado: (i) => i.cat === "Pescados y mariscos" && !SHELLFISH.includes(i.id),
 };
-const allergensOf = (ings) => Object.keys(ALLERGENS).filter((a) =>
-  ings.some((i) => ALLERGENS[a].includes(i.id) || MORE[a]?.includes(i.id) || BY_CAT[a]?.(i)));
+// Alérgenos de un alimento básico: { id, cat }
+export const allergensInFood = (i) => Object.keys(ALLERGENS).filter((a) =>
+  ALLERGENS[a].includes(i.id) || MORE[a]?.includes(i.id) || BY_CAT[a]?.(i));
+const allergensOf = (ings) => {
+  const found = new Set(ings.flatMap(allergensInFood));
+  return Object.keys(ALLERGENS).filter((a) => found.has(a));
+};
 
 // ---------- El plato con la misma forma que una receta de la app ----------
 const KEYS = ["kcal", "p", "c", "f", "fi"];

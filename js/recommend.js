@@ -4,6 +4,7 @@ import { GENTLE } from "./recipes-data.js";
 import { includesIn } from "./tastes.js";
 import { getKitchen, ingredient, daysLeft, expText, SOON_DAYS } from "./kitchen.js";
 import { getPlan } from "./planner.js";
+import { intolerancesIn } from "./intolerances.js";
 import { getProfile, getTargets } from "./profile.js";
 import { getDay, totals, slotsFor, slotForNow, slotLabel, todayKey, shiftDay, SLOT_ORDER } from "./diary.js";
 
@@ -126,7 +127,8 @@ export function forToday() {
   const all = visibleRecipes();
   // Si hizo su versión de una receta, se propone la suya y no la original
   const replaced = new Set(all.filter((r) => r.mine && r.from).map((r) => r.from));
-  const scored = all.filter((r) => r.meals.includes(SLOT_MEAL[slot]) && !replaced.has(r.id)).map((r) => {
+  // Lo que le sienta mal puede verlo y elegirlo, pero no se lo proponemos
+  const scored = all.filter((r) => r.meals.includes(SLOT_MEAL[slot]) && !replaced.has(r.id) && !intolerancesIn(r).length).map((r) => {
     const a = availability(r);
     const inc = includesIn(r);
     let score = daily(r.id, day) * 8;

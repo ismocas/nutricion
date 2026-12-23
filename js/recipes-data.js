@@ -625,7 +625,7 @@ export const GENTLE = [
 // Si añades una receta con un ingrediente nuevo que lleve alguno, ponlo también aquí.
 export const ALLERGENS = {
   Gluten: ["pan-integral", "pan-de-centeno", "pan-de-hamburguesa", "tortilla-de-trigo-wrap", "copos-de-avena", "granola", "pasta-cruda", "pasta-integral-cruda", "cuscus-crudo", "noquis", "salsa-de-soja"],
-  Lactosa: ["leche-semidesnatada", "yogur-natural", "skyr", "queso-fresco-batido-0", "queso-fresco-tipo-burgos", "requeson", "mozzarella", "queso-feta", "queso-rallado", "queso-parmesano", "queso-crema-tipo-philadelphia", "pesto", "jamon-cocido-york"],
+  Leche: ["leche-semidesnatada", "yogur-natural", "skyr", "queso-fresco-batido-0", "queso-fresco-tipo-burgos", "requeson", "mozzarella", "queso-feta", "queso-rallado", "queso-parmesano", "queso-crema-tipo-philadelphia", "pesto", "jamon-cocido-york"],
   Huevo: ["huevo", "noquis"],
   "Frutos secos": ["nueces", "granola", "pesto"],
   Cacahuete: ["crema-de-cacahuete"],

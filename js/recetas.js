@@ -10,6 +10,7 @@ import { fmt } from "./profile.js";
 import { openRecipe } from "./recipesheet.js";
 import { openDishEditor } from "./dishsheet.js";
 import { getDishes } from "./mydishes.js";
+import { intolerancesIn, intoleranceText } from "./intolerances.js";
 
 const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>';
 
@@ -20,7 +21,7 @@ const ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><
 const st = { query: "", meal: null, quick: false, mine: false };
 
 // reason: motivo de la recomendación · extra: qué falta
-const card = (r, { reason = "", extra = "" } = {}) => `
+const card = (r, { reason = "", extra = "" } = {}, warn = intoleranceText(intolerancesIn(r))) => `
   <button class="rc${reason ? " rc--pick" : ""}" data-action="rc-open" data-id="${r.id}">
     <span class="rc__icon">${dishIcon(r.icon)}</span>
     <span class="rc__text">
@@ -28,6 +29,7 @@ const card = (r, { reason = "", extra = "" } = {}) => `
       <span class="rc__name">${esc(r.name)}${r.mine ? '<span class="tag">Tuyo</span>' : ""}</span>
       <span class="rc__meta">${r.min ? `${r.min} min · ` : ""}${fmt(Math.round(r.per.kcal))} kcal · ${fmt(Math.round(r.per.p))} g prot.</span>
       ${extra ? `<span class="rc__meta">${esc(extra)}</span>` : ""}
+      ${warn ? `<span class="rc__note">${esc(warn)}</span>` : ""}
       ${r.without.length ? `<span class="rc__note">Hazla sin ${esc(joinWords(r.without))}</span>` : ""}
     </span>
   </button>`;
@@ -66,7 +68,7 @@ function hiddenHtml() {
   const n = (k) => `${k} ${k === 1 ? "receta" : "recetas"}`;
   const parts = [];
   if (h.tools) parts.push(`${n(h.tools)} por utensilios que no tienes`);
-  if (h.allergies) parts.push(`${n(h.allergies)} por tus alergias o intolerancias`);
+  if (h.allergies) parts.push(`${n(h.allergies)} por tus alergias`);
   if (h.diet) parts.push(`${n(h.diet)} por tu tipo de alimentación`);
   if (h.taste) parts.push(`${n(h.taste)} por alimentos que no quieres`);
   if (!parts.length) return "";

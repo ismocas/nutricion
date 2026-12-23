@@ -12,6 +12,7 @@ import { showToast } from "./toast.js";
 import { myShops, productsReady, loadMyProducts, productsWaitText, searchProducts, shopOf, searchOnline, rememberWebFood } from "./products.js";
 import { shopLabel } from "./shops.js";
 import { openShopSheet } from "./shopsheet.js";
+import { intolerancesInFood, intoleranceText, feelsBad, hasIntolerances } from "./intolerances.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; };
@@ -313,6 +314,15 @@ function extraHtml(extra, k) {
   return parts.length ? `<p class="nutri__extra">${parts.join(" · ")}</p>` : "";
 }
 
+// Aviso discreto de lo que le sienta mal. Nunca impide apuntarlo.
+function badHtml(f) {
+  const list = intolerancesInFood(f), text = intoleranceText(list);
+  // De los productos y los alimentos propios solo conocemos el nombre
+  const byName = f.product || f.custom;
+  if (text) return `<p class="bad-note">${esc(text)}, que ${feelsBad(list)}.${byName ? " Lo deducimos del nombre: míralo en la etiqueta." : ""}</p>`;
+  return byName && hasIntolerances() ? '<p class="bad-note bad-note--soft">No conocemos sus ingredientes: si algo te sienta mal, mira la etiqueta.</p>' : "";
+}
+
 function renderDetail(dir) {
   const f = s.food;
   const p = getProfile();
@@ -335,6 +345,7 @@ function renderDetail(dir) {
         <h1 class="h1">${esc(f.name)}</h1>
         ${f.custom && !s.editing ? '<button class="link link--left" data-a="edit-food">Editar alimento</button>' : ""}
         ${f.product && !s.editing ? '<button class="link link--left link--soft" data-a="fix-product">¿Algún dato mal? <b>Corregir</b></button>' : ""}
+        ${badHtml(f)}
 
         <div class="amount">
           <button class="amount__step" data-step="-1" aria-label="Menos">−</button>
@@ -389,6 +400,11 @@ function mealTotalsHtml() {
     <p class="meal-sum">P ${fmt(Math.round(t.p))} g · C ${fmt(Math.round(t.c))} g · G ${fmt(Math.round(t.f))} g</p>`;
 }
 
+function mealItemBad(it) {
+  const text = intoleranceText(intolerancesInFood({ ...getFood(it.foodId), id: it.foodId, name: it.name }));
+  return text ? `<span class="rc__note">${esc(text)}</span>` : "";
+}
+
 function renderMeal(dir) {
   const count = s.mealItems.filter((it) => it.include && it.qty > 0).length;
   root.innerHTML = `
@@ -406,6 +422,7 @@ function renderMeal(dir) {
               <div class="mi__text">
                 <span class="mi__name">${esc(it.name)}</span>
                 <span class="mi__kcal" data-mi-kcal="${i}">${fmt(Math.round(valuesOf(it).kcal))} kcal</span>
+                ${mealItemBad(it)}
               </div>
               <label class="mi__qty">
                 <input data-mi-qty="${i}" inputmode="decimal" value="${fmt(it.qty)}" ${it.include ? "" : "disabled"} aria-label="Cantidad de ${esc(it.name)}">

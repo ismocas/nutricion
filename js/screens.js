@@ -75,6 +75,8 @@ export const screens = {
         : "No entreno";
       const allergies = p.noAllergies || !p.allergies?.length ? "Ninguna" : p.allergies.join(", ");
 
+      const intol = p.intolerances.length ? p.intolerances.join(", ") : p.noIntolerances ? "Nada" : "";
+
       return `
         <div class="prof-head">
           <div class="avatar">${esc((p.name || "·").charAt(0).toUpperCase())}</div>
@@ -120,6 +122,7 @@ export const screens = {
             ${row("Comidas al día", p.meals)}
             ${row("Alimentación", LABELS.diet[p.diet])}
             ${row("Alergias", esc(allergies))}
+            <button class="list__row list__row--btn" data-action="intol"><span>Me sienta mal</span><b>${intol ? esc(intol) : '<em class="list__cta">Elegir</em>'}</b></button>
             ${row("No quiero", p.dislikes.length ? esc(p.dislikes.join(", ")) : "—")}
             ${row("Quiero ir incluyendo", p.toInclude.length ? esc(p.toInclude.join(", ")) : "—")}
             ${row("Reparto de macros", LABELS.split[p.split])}
@@ -146,6 +149,7 @@ export const screens = {
     onAction: (action, el, route) => {
       const keep = () => route({ keepScroll: true });
       if (action === "shops") openShopSheet({ onDone: keep });
+      if (action === "intol") openOnboarding({ steps: ["intol"], onDone: keep });
       if (action === "weight") openOnboarding({ steps: ["body", "build"], onDone: keep });
       if (action === "backup-save") saveBackup().then((ok) => ok && keep());
       if (action === "backup-restore") restoreBackup();

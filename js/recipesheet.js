@@ -11,6 +11,7 @@ import { pushRecent, forgetFood } from "./quick.js";
 import { getKitchen, applyCooked } from "./kitchen.js";
 import { toBuy, addRecipe, inListFor } from "./shopping.js";
 import { showToast } from "./toast.js";
+import { intolerancesIn, intoleranceText, feelsBad } from "./intolerances.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; };
@@ -85,6 +86,12 @@ export function openRecipe(id, { onDone } = {}) {
   // Los platos propios no se ocultan por alergias: se avisa
   const mineAllergens = r.mine ? myAllergensIn(r) : [];
 
+  // Lo que le sienta mal no se oculta: se dice qué es y en qué ingrediente está
+  const bad = intolerancesIn(r);
+  const badNames = [...new Set(bad.flatMap((x) => x.names))];
+  const badHtml = bad.length
+    ? `<div class="notice"><p><b>${esc(intoleranceText(bad))}.</b> Nos dijiste que ${feelsBad(bad)}. Está en: ${esc(joinWords(badNames))}.</p></div>` : "";
+
   // Editor encima de la ficha: si se cancela, se vuelve aquí; si se guarda, se abre el resultado
   const editor = (draft) => openDishEditor({ draft, onSaved: (newId) => { close(); onDone?.(); openRecipe(newId, { onDone }); } });
 
@@ -128,7 +135,8 @@ export function openRecipe(id, { onDone } = {}) {
           <div class="rd__acts">${r.mine
             ? `<button data-k="edit">Editar</button><button data-k="copy">Duplicar</button><button data-k="delete" class="is-danger">Borrar</button>`
             : `<button data-k="version">Hacer mi versión</button>`}</div>
-          ${mineAllergens.length ? `<div class="notice"><p><b>Ojo:</b> lleva o puede llevar ${esc(joinWords(mineAllergens).toLowerCase())}, y lo tienes marcado en tus alergias o intolerancias.</p></div>` : ""}
+          ${mineAllergens.length ? `<div class="notice"><p><b>Ojo:</b> lleva o puede llevar ${esc(joinWords(mineAllergens).toLowerCase())}, y lo tienes marcado en tus alergias.</p></div>` : ""}
+          ${badHtml}
           ${r.rest ? `<p class="muted" style="margin-top:4px">${esc(r.rest)}</p>` : ""}
 
           ${r.without.length ? `<div class="notice"><p><b>Hazla sin ${esc(joinWords(r.without))}.</b> Ya no cuenta en los ingredientes ni en las calorías. Cuando aparezca en los pasos, sáltatelo.</p></div>` : ""}

@@ -8,6 +8,7 @@ import { includesIn } from "./tastes.js";
 import { getProfile, getTargets } from "./profile.js";
 import { getDay, slotsFor, slotForNow, todayKey, shiftDay, SLOT_ORDER } from "./diary.js";
 import { buyKeys } from "./shopping.js";
+import { intolerancesIn } from "./intolerances.js";
 
 // ---------- Guardar ----------
 export const savePlan = (p) => (p ? storage.set("plan", p) : storage.remove("plan"));
@@ -47,6 +48,8 @@ function openSlots(day, slots) {
 export const canStartToday = (slots) => openSlots(todayKey(), slots).length > 0;
 
 // ---------- Proponer ----------
+// Platos propios con algo de sus alergias, o cualquiera con algo que le sienta mal
+const notForMe = (r) => myAllergensIn(r).length > 0 || intolerancesIn(r).length > 0;
 // Lo que no cambia mientras se arma el plan se calcula una sola vez
 function context(avoid = new Set()) {
   const all = visibleRecipes();
@@ -60,7 +63,7 @@ function context(avoid = new Set()) {
       r, keys: buyKeys(r), soon: availability(r).soon, inc: includesIn(r).length > 0,
       gentle: r.mine || GENTLE.includes(r.id),
       main: r.ings.filter((i) => ["Carnes y aves", "Pescados y mariscos"].includes(i.cat)).map((i) => i.id),
-      unsafe: myAllergensIn(r).length > 0, // solo platos propios: no se proponen, pero se pueden elegir
+      unsafe: notForMe(r), // no se proponen, pero se pueden elegir
     })),
   };
 }
@@ -125,9 +128,9 @@ export function makePlan({ start, days, slots, avoid }) {
   return { start, days, slots, picks };
 }
 
-// Comidas elegidas para las que no hay ningún plato que le encaje (dietas o alergias muy restrictivas)
+// Comidas elegidas para las que no hay ningún plato que le encaje (dietas, alergias o intolerancias muy restrictivas)
 export function emptySlots(slots) {
-  const all = visibleRecipes().filter((r) => !myAllergensIn(r).length);
+  const all = visibleRecipes().filter((r) => !notForMe(r));
   return slots.filter((id) => !all.some((r) => r.meals.includes(SLOT_MEAL[id])));
 }
 

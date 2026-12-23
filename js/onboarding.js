@@ -1,9 +1,10 @@
 // Cuestionario inicial + pantalla de resultados.
 // Se abre a pantalla completa por encima de la app.
 import { ageFrom, navyBodyFat, minHealthyWeight, isUnderweight, estimateWeight, needsRealWeight, weekendOf, SAME, LOSS_RATE, GAIN, KCAL_FLOOR, LABELS } from "./nutrition.js";
-import { getProfile, saveProfile, getTargets, setManualTargets, clearManualTargets, fmt } from "./profile.js";
+import { getProfile, saveProfile, patchProfile, getTargets, setManualTargets, clearManualTargets, fmt } from "./profile.js";
 import { SHOPS } from "./shops.js";
 import { restoreBackup } from "./backup.js";
+import { intoleranceOptions } from "./intolerances.js";
 
 // ---------- Estado ----------
 let root, d, idx, visible, busy = false, editing = false, lastPct = 0;
@@ -34,11 +35,14 @@ const opts = (key, list, { num: isNum = false } = {}) => `
     </button>`).join("")}
   </div>`;
 
+// Listas en las que se puede contestar "ninguna": dónde se guarda esa respuesta
+const NONE = { allergies: "noAllergies", intolerances: "noIntolerances" };
+
 // Botones pequeños (opción única o múltiple)
 const chips = (key, list, { multi = false, num: isNum = false, grid = false } = {}) => `
   <div class="chips ${grid ? "chips--grid" : ""}">${list.map((o) => {
     const on = multi
-      ? (o.value === "__none" ? !!d.noAllergies : (d[key] || []).includes(o.value))
+      ? (o.value === "__none" ? !!d[NONE[key]] : (d[key] || []).includes(o.value))
       : d[key] === o.value;
     return `<button class="chip" data-${multi ? "multi" : "opt"}="${key}" data-value="${o.value}" ${isNum ? "data-num" : ""} aria-pressed="${on}">${o.label}</button>`;
   }).join("")}
@@ -394,12 +398,24 @@ const STEPS = [
   },
   {
     id: "avoid", block: "Preferencias",
-    title: "¿Alguna alergia o intolerancia?",
-    sub: "Nunca aparecerán en tus recetas ni en la compra.",
+    title: "¿Tienes alguna alergia?",
+    sub: "Nunca aparecerán en tus recetas ni en la compra. Si tienes celiaquía, marca aquí el gluten.",
     valid: () => d.noAllergies || d.allergies.length > 0,
     render: () => chips("allergies", [
       { value: "__none", label: "Ninguna" },
-      ...["Gluten", "Lactosa", "Huevo", "Frutos secos", "Cacahuete", "Marisco", "Pescado", "Soja", "Sésamo"].map((v) => ({ value: v, label: v })),
+      ...["Gluten", "Leche", "Huevo", "Frutos secos", "Cacahuete", "Marisco", "Pescado", "Soja", "Sésamo"].map((v) => ({ value: v, label: v })),
+    ], { multi: true }),
+  },
+  {
+    id: "intol", block: "Preferencias",
+    title: "¿Hay algo que te siente mal?",
+    sub: "Cosas que puedes comer, pero no te caen bien. Te avisaremos cuando algo las lleve y no te las propondremos.",
+    // Lo que ya está marcado como alergia no se vuelve a preguntar
+    init: () => { d.intolerances = intoleranceOptions(d.allergies).filter((v) => d.intolerances.includes(v)); },
+    valid: () => d.noIntolerances || d.intolerances.length > 0,
+    render: () => chips("intolerances", [
+      { value: "__none", label: "Nada" },
+      ...intoleranceOptions(d.allergies).map((v) => ({ value: v, label: v })),
     ], { multi: true }),
   },
   {
@@ -454,6 +470,7 @@ function loadDraft() {
   const saved = getProfile();
   d = saved ? JSON.parse(JSON.stringify(saved)) : {};
   d.allergies ??= [];
+  d.intolerances ??= [];
   // Perfiles de antes de separar el fin de semana: era igual todos los días
   if (saved) { d.jobWe ??= SAME; d.stepsWe ??= SAME; }
   d.dislikes = Array.isArray(d.dislikes) ? d.dislikes : [];
@@ -535,6 +552,12 @@ function go(delta) {
 }
 
 function finish() {
+  // Solo lo que le sienta mal: no cambia el cálculo, así que no se toca nada más
+  if (only?.join() === "intol") {
+    patchProfile({ intolerances: d.intolerances, noIntolerances: !!d.noIntolerances });
+    only = null;
+    return close();
+  }
   // Limpia respuestas que ya no aplican
   if (d.weightEst) delete d.targetWeight; else { delete d.weightEst; delete d.build; }
   if (d.bfMode !== "known") delete d.bodyFat;
@@ -594,15 +617,16 @@ function onClick(e) {
 
   if (t.dataset.multi) {
     const key = t.dataset.multi, v = t.dataset.value;
-    if (v === "__none") { d.noAllergies = !d.noAllergies; if (d.noAllergies) d[key] = []; }
+    const none = NONE[key];
+    if (v === "__none") { d[none] = !d[none]; if (d[none]) d[key] = []; }
     else {
-      if (key === "allergies") d.noAllergies = false;
+      if (none) d[none] = false;
       const set = new Set(d[key] || []);
       set.has(v) ? set.delete(v) : set.add(v);
       d[key] = [...set];
     }
     root.querySelectorAll(`[data-multi="${key}"]`).forEach((b) => {
-      const on = b.dataset.value === "__none" ? !!d.noAllergies : d[key].includes(b.dataset.value);
+      const on = b.dataset.value === "__none" ? !!d[none] : d[key].includes(b.dataset.value);
       b.setAttribute("aria-pressed", String(on));
     });
     refresh();

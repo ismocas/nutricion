@@ -11,6 +11,7 @@ import { slotLabel, todayKey, shiftDay, keyToDate } from "./diary.js";
 import { fmt } from "./profile.js";
 import { dishIcon, icons } from "./icons.js";
 import { showToast } from "./toast.js";
+import { intolerancesIn, intoleranceText } from "./intolerances.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
@@ -109,6 +110,11 @@ export function openPlan({ onDone } = {}) {
   const toBuyCount = () => new Set(dishesOf(pending()).flatMap((d) => buyKeys(d.r))).size;
   const things = (n) => `${n} ${n === 1 ? "cosa" : "cosas"}`;
 
+  const badNote = (r) => {
+    const text = intoleranceText(intolerancesIn(r));
+    return text ? `<span class="rc__note">${esc(text)}</span>` : "";
+  };
+
   function pickRow(x, i) {
     const r = getRecipe(x.rid);
     const logged = isLogged(x);
@@ -120,6 +126,7 @@ export function openPlan({ onDone } = {}) {
             <span class="pl__slot">${slotLabel(x.slot)}</span>
             <span class="rc__name">${esc(r.name)}${r.mine ? '<span class="tag">Tuyo</span>' : ""}</span>
             <span class="rc__meta">${servings(x.qty)} · ${kcal(r.per.kcal * x.qty)} kcal${r.min ? ` · ${r.min} min` : ""}</span>
+            ${badNote(r)}
             ${r.without.length ? `<span class="rc__note">Hazla sin ${esc(joinWords(r.without))}</span>` : ""}
           </span>
         </button>
@@ -178,6 +185,7 @@ export function openPlan({ onDone } = {}) {
                 <span class="rc__meta">${servings(o.qty)} · ${kcal(r.per.kcal * o.qty)} kcal${r.min ? ` · ${r.min} min` : ""}</span>
                 <span class="rc__meta">${extra ? `Comprarías ${things(extra)} más` : "Sin comprar nada más"}</span>
                 ${warn.length ? `<span class="rc__note">Lleva o puede llevar ${esc(joinWords(warn).toLowerCase())}</span>` : ""}
+                ${badNote(r)}
               </span>
               <span class="ing__check" aria-hidden="true">${ICON_CHECK}</span>
             </button>`;
