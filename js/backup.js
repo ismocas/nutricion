@@ -80,7 +80,7 @@ export async function saveBackup() {
 
 // ---------- Recuperar ----------
 const LISTS = ["recents", "favorites", "meals", "customFoods", "webFoods", "myDishes"];
-const OBJECTS = ["profile", "targetsManual", "kitchen", "shopping", "plan"];
+const OBJECTS = ["profile", "targetsManual", "kitchen", "shopping", "plan", "colors"];
 const DIARY = /^diary:\d{4}-\d{2}-\d{2}$/;
 
 // Los identificadores se escriben tal cual en la página: no pueden llevar HTML

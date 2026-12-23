@@ -8,6 +8,7 @@ import { renderCocina, handleCocinaAction } from "./cocina.js";
 import { renderRecetas, handleRecetasAction, handleRecetasInput } from "./recetas.js";
 import { renderCompra, handleCompraAction, handleCompraInput, handleCompraEnter } from "./compra.js";
 import { openShopSheet } from "./shopsheet.js";
+import { openColorSheet } from "./colorsheet.js";
 import { openOnboarding } from "./onboarding.js";
 import { saveBackup, restoreBackup, lastBackupText } from "./backup.js";
 
@@ -134,6 +135,13 @@ export const screens = {
         </div>
 
         <div class="card">
+          <h2 class="h2">Colores</h2>
+          <div class="list">
+            <button class="list__row list__row--btn" data-action="colors"><span>Fondo y principal</span><b><i class="dots"><i style="background:var(--bg)"></i><i style="background:var(--copper)"></i></i>${window.Theme.label()}</b></button>
+          </div>
+        </div>
+
+        <div class="card">
           <h2 class="h2">Copia de seguridad</h2>
           <p class="bk__text">Tus datos solo están en este dispositivo. Guarda una copia de vez en cuando para no perderlos si lo cambias.</p>
           <div class="list">${row("Última copia", lastBackupText())}</div>
@@ -149,6 +157,7 @@ export const screens = {
     onAction: (action, el, route) => {
       const keep = () => route({ keepScroll: true });
       if (action === "shops") openShopSheet({ onDone: keep });
+      if (action === "colors") openColorSheet({ onDone: keep });
       if (action === "intol") openOnboarding({ steps: ["intol"], onDone: keep });
       if (action === "weight") openOnboarding({ steps: ["body", "build"], onDone: keep });
       if (action === "backup-save") saveBackup().then((ok) => ok && keep());

@@ -183,8 +183,8 @@ export function renderToday() {
         <svg viewBox="0 0 168 168">
           <defs>
             <linearGradient id="copper-stroke" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#e8b48a"/>
-              <stop offset="100%" stop-color="#8a5230"/>
+              <stop offset="0%" style="stop-color:var(--copper-1)"/>
+              <stop offset="100%" style="stop-color:var(--copper-2)"/>
             </linearGradient>
           </defs>
           <circle class="ring__track" cx="84" cy="84" r="74" fill="none" stroke-width="10"/>
