@@ -1,0 +1,258 @@
+// Hoja "Prepárame la compra": días y comidas → platos propuestos → a la lista.
+import { makePlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday } from "./planner.js";
+import { applyPlan, buyKeys } from "./shopping.js";
+import { getRecipe, kitchenReady, myAllergensIn } from "./recipes.js";
+import { joinWords } from "./recommend.js";
+import { getKitchen } from "./kitchen.js";
+import { openKitchenSetup } from "./kitchensheet.js";
+import { showToolsTab } from "./cocina.js";
+import { openRecipe } from "./recipesheet.js";
+import { slotLabel, todayKey, shiftDay, keyToDate } from "./diary.js";
+import { fmt } from "./profile.js";
+import { dishIcon, icons } from "./icons.js";
+import { showToast } from "./toast.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></svg>';
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export function dayLabel(key) {
+  if (key === todayKey()) return "Hoy";
+  if (key === shiftDay(todayKey(), 1)) return "Mañana";
+  return cap(keyToDate(key).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" }).replace(",", ""));
+}
+const servings = (n) => (n === 0.5 ? "½ ración" : `${fmt(n)} ${n > 1 ? "raciones" : "ración"}`);
+const kcal = (n) => fmt(Math.round(n));
+
+export function openPlan({ onDone } = {}) {
+  const saved = getPlan();
+  const slots = mySlots().map((s) => s.id);
+  const usual = slots.filter((id) => ["comida", "cena"].includes(id));
+  const st = {
+    view: !kitchenReady() ? "gate" : saved ? "plan" : "setup",
+    days: saved?.days || 3,
+    slots: new Set(saved ? saved.slots.filter((id) => slots.includes(id)) : usual),
+    start: null, // null: lo decide la app según la hora
+    seen: new Set(), // platos ya propuestos
+    plan: saved,
+    changed: false, // hay cambios sin pasar a la lista
+    edited: false,  // los cambios son retoques del plan guardado, no una propuesta nueva
+    pick: null, choice: null, options: [], askDelete: false,
+  };
+
+  const root = document.createElement("div");
+  root.className = "ob sheet";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  document.body.appendChild(root);
+  document.body.classList.add("ob-open");
+  const close = () => { root.remove(); if (!document.querySelector(".ob")) document.body.classList.remove("ob-open"); };
+
+  const page = ({ back, title, body, foot, dir = 1 }) => {
+    root.innerHTML = `
+      <div class="ob__top"><button class="ob__icon" data-k="${back ? "back" : "close"}" aria-label="${back ? "Atrás" : "Cerrar"}">${back ? ICON_BACK : ICON_CLOSE}</button><p class="sheet__title">${title}</p><span class="ob__icon" style="visibility:hidden"></span></div>
+      <div class="ob__body"><div class="ob__step ${dir > 0 ? "in-right" : dir < 0 ? "in-left" : ""}">${body}</div></div>
+      <div class="ob__foot">${foot}</div>`;
+  };
+  const chip = (attr, label, on) => `<button class="chip" ${attr} aria-pressed="${on}">${label}</button>`;
+
+  // ---------- Sin cocina configurada no se proponen platos ----------
+  function renderGate() {
+    const done = getKitchen().setupDone;
+    page({
+      title: "Prepárame la compra", dir: 0,
+      body: `
+        <section class="empty">
+          <div class="empty__icon">${icons.kitchen}</div>
+          <p class="eyebrow">Antes de empezar</p>
+          <h1 class="h1">${done ? "Marca tus utensilios" : "Configura tu cocina"}</h1>
+          <p class="lead">Dinos qué utensilios tienes para proponerte solo platos que puedas hacer en casa.</p>
+        </section>`,
+      foot: `<button class="btn btn--primary btn--block" data-k="kitchen">${done ? "Elegir utensilios" : "Configurar mi cocina"}</button>`,
+    });
+  }
+
+  // ---------- 1. Días y comidas ----------
+  const startsToday = () => st.start !== "tomorrow" && canStartToday([...st.slots]);
+  function renderSetup(dir) {
+    const today = canStartToday([...st.slots]);
+    page({
+      dir, back: !!st.plan, title: "Prepárame la compra",
+      body: `
+        <h1 class="h1">¿Para cuántos días compras?</h1>
+        <p class="lead">Te propondremos los platos y añadiremos a tu lista solo lo que no tengas.</p>
+        <div class="chips chips--days" style="margin-top:24px">${[1, 2, 3, 4, 5, 6, 7].map((n) => chip(`data-days="${n}"`, n, st.days === n)).join("")}</div>
+        <div class="group" style="margin-top:30px">
+          <p class="group__label">¿Qué comidas preparamos?</p>
+          <div class="chips">${slots.map((id) => chip(`data-slot="${id}"`, slotLabel(id), st.slots.has(id))).join("")}</div>
+        </div>
+        ${st.slots.size ? `<div class="group">
+          <p class="group__label">Empezamos</p>
+          <div class="chips">${today ? chip('data-start="today"', "Hoy", startsToday()) : ""}${chip('data-start="tomorrow"', "Mañana", !startsToday())}</div>
+        </div>` : ""}`,
+      foot: `<button class="btn btn--primary btn--block" data-k="propose" ${st.slots.size ? "" : "disabled"}>Continuar</button>`,
+    });
+  }
+
+  function propose() {
+    st.plan = makePlan({
+      start: startsToday() ? todayKey() : shiftDay(todayKey(), 1),
+      days: st.days, slots: slots.filter((id) => st.slots.has(id)), avoid: st.seen,
+    });
+    st.changed = true;
+  }
+
+  // ---------- 2. Los platos ----------
+  const pending = () => pendingPicks(st.plan.picks);
+  const toBuyCount = () => new Set(dishesOf(pending()).flatMap((d) => buyKeys(d.r))).size;
+  const things = (n) => `${n} ${n === 1 ? "cosa" : "cosas"}`;
+
+  function pickRow(x, i) {
+    const r = getRecipe(x.rid);
+    const logged = isLogged(x);
+    return `
+      <div class="pl ${logged ? "is-done" : ""}">
+        <button class="pl__main" data-open="${esc(r.id)}">
+          <span class="rc__icon">${dishIcon(r.icon)}</span>
+          <span class="rc__text">
+            <span class="pl__slot">${slotLabel(x.slot)}</span>
+            <span class="rc__name">${esc(r.name)}${r.mine ? '<span class="tag">Tuyo</span>' : ""}</span>
+            <span class="rc__meta">${servings(x.qty)} · ${kcal(r.per.kcal * x.qty)} kcal${r.min ? ` · ${r.min} min` : ""}</span>
+            ${r.without.length ? `<span class="rc__note">Hazla sin ${esc(joinWords(r.without))}</span>` : ""}
+          </span>
+        </button>
+        ${logged ? '<span class="pl__ok">Apuntado</span>' : `<button class="pan__low" data-swap="${i}">Cambiar</button>`}
+      </div>`;
+  }
+
+  function renderPlan(dir) {
+    const isSaved = !st.changed;
+    const picks = st.plan.picks.map((x, i) => ({ x, i })).filter(({ x }) => x.day >= todayKey());
+    const days = [...new Set(picks.map(({ x }) => x.day))];
+    const n = toBuyCount();
+    const none = isSaved ? [] : emptySlots(st.plan.slots);
+    page({
+      dir, back: st.changed, title: isSaved ? "Tu plan" : "Prepárame la compra",
+      body: `
+        <h1 class="h1">${isSaved ? "Lo que vas a comer" : "¿Qué te parece?"}</h1>
+        <p class="lead">${days.length ? "Toca un plato para ver la receta. Si alguno no te apetece, cámbialo." : "No hemos encontrado platos para esas comidas. Prueba con otras o crea los tuyos en Recetas."}</p>
+        ${days.length && none.length ? `<div class="notice"><p>Aún no tenemos platos que te encajen para ${esc(joinWords(none.map((id) => slotLabel(id).toLowerCase())))}. Si creas los tuyos en Recetas, los tendremos en cuenta.</p></div>` : ""}
+        ${days.map((day) => {
+          const own = picks.filter(({ x }) => x.day === day);
+          return `
+            <section class="card pan-group">
+              <h2 class="pan-group__title">${dayLabel(day)}<span>${kcal(own.reduce((a, { x }) => a + getRecipe(x.rid).per.kcal * x.qty, 0))} kcal</span></h2>
+              ${own.map(({ x, i }) => pickRow(x, i)).join("")}
+            </section>`;
+        }).join("")}
+        ${isSaved
+          ? `<button class="btn btn--text btn--block" style="margin-top:18px" data-k="delete">${st.askDelete ? "Toca otra vez para borrarlo" : "Borrar este plan"}</button>`
+          : days.length && !st.edited ? '<button class="link" data-k="again">Proponme otros platos</button>' : ""}`,
+      foot: isSaved
+        ? '<button class="btn btn--ghost btn--block" data-k="new">Hacer otro plan</button>'
+        : `<button class="btn btn--primary btn--block" data-k="save" ${days.length || st.edited ? "" : "disabled"}>${st.edited ? "Guardar los cambios" : n ? `Guardar y añadir ${things(n)} a mi lista` : "Guardar: lo tienes todo"}</button>`,
+    });
+  }
+
+  // ---------- 3. Cambiar un plato ----------
+  function renderSwap(dir) {
+    const x = st.plan.picks[st.pick];
+    const have = new Set(dishesOf(pending().filter((p) => p !== x)).flatMap((d) => buyKeys(d.r)));
+    const now = getRecipe(x.rid);
+    page({
+      dir, back: true, title: `${dayLabel(x.day)} · ${slotLabel(x.slot).toLowerCase()}`,
+      body: `
+        <h1 class="h1">Elige otro plato</h1>
+        <p class="lead">En lugar de ${esc(now.name)}. Primero, los que mejor te encajan.</p>
+        <div class="rc-list" style="margin-top:20px">${st.options.map((o) => {
+          const r = getRecipe(o.rid);
+          const extra = buyKeys(r).filter((k) => !have.has(k)).length;
+          const warn = r.mine ? myAllergensIn(r) : [];
+          return `
+            <button class="rc rc--opt" data-choice="${esc(o.rid)}" aria-pressed="${st.choice === o.rid}">
+              <span class="rc__icon">${dishIcon(r.icon)}</span>
+              <span class="rc__text">
+                <span class="rc__name">${esc(r.name)}${r.mine ? '<span class="tag">Tuyo</span>' : ""}</span>
+                <span class="rc__meta">${servings(o.qty)} · ${kcal(r.per.kcal * o.qty)} kcal${r.min ? ` · ${r.min} min` : ""}</span>
+                <span class="rc__meta">${extra ? `Comprarías ${things(extra)} más` : "Sin comprar nada más"}</span>
+                ${warn.length ? `<span class="rc__note">Lleva o puede llevar ${esc(joinWords(warn).toLowerCase())}</span>` : ""}
+              </span>
+              <span class="ing__check" aria-hidden="true">${ICON_CHECK}</span>
+            </button>`;
+        }).join("") || '<p class="sheet__hint">No hay más platos para esta comida.</p>'}</div>`,
+      foot: `
+        <button class="btn btn--primary btn--block" data-k="use" ${st.choice ? "" : "disabled"}>Usar este plato</button>
+        <button class="btn btn--text btn--block" data-k="skip">Esta comida no la preparo</button>`,
+    });
+  }
+
+  // ---------- Guardar ----------
+  const before = saved; // para deshacer: el plan que había al abrir
+  function finish(plan, text) {
+    const undoList = applyPlan(plan ? dishesOf(pendingPicks(plan.picks)) : []);
+    savePlan(plan);
+    close();
+    onDone?.();
+    showToast(text, { action: "Deshacer", onAction: () => { undoList(); savePlan(before); onDone?.(); } });
+  }
+
+  function render(dir = 1) {
+    ({ gate: renderGate, setup: renderSetup, plan: renderPlan, swap: renderSwap })[st.view](dir);
+  }
+  const go = (view, dir = 1) => { st.view = view; st.askDelete = false; render(dir); };
+
+  root.addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (!t) return;
+    const d = t.dataset;
+    if (d.days) { st.days = Number(d.days); return root.querySelectorAll("[data-days]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); }
+    if (d.slot) { st.slots.has(d.slot) ? st.slots.delete(d.slot) : st.slots.add(d.slot); return render(0); }
+    if (d.start) { st.start = d.start; return render(0); }
+    if (d.open) return openRecipe(d.open, { onDone: () => { if (root.isConnected) { render(0); onDone?.(); } } });
+    if (d.swap) {
+      st.pick = Number(d.swap); st.choice = null;
+      st.options = alternatives(st.plan, st.plan.picks[st.pick]);
+      return go("swap");
+    }
+    if (d.choice) {
+      st.choice = d.choice;
+      root.querySelectorAll("[data-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+      root.querySelector('[data-k="use"]').disabled = false;
+      return;
+    }
+    switch (d.k) {
+      case "close": return close();
+      case "kitchen":
+        if (getKitchen().setupDone) { close(); showToolsTab(); location.hash = "#/cocina"; return; }
+        return openKitchenSetup({ onDone: () => { document.body.classList.add("ob-open"); onDone?.(); go(kitchenReady() ? "setup" : "gate"); } });
+      case "back":
+        if (st.view === "swap") return go("plan", -1);
+        // Desde "Hacer otro plan" se vuelve al guardado; con una propuesta sin guardar, a los días
+        if (st.view === "setup") { st.plan = saved; st.changed = false; return go("plan", -1); }
+        if (st.edited) { st.plan = saved; st.changed = false; st.edited = false; return go("plan", -1); }
+        st.plan = saved;
+        return go("setup", -1);
+      case "propose": st.edited = false; st.seen.clear(); propose(); return go("plan");
+      case "again": st.plan.picks.forEach((x) => st.seen.add(x.rid)); propose(); return go("plan", 1);
+      case "new": st.start = null; return go("setup");
+      case "use":
+      case "skip": {
+        const picks = [...st.plan.picks];
+        if (d.k === "skip") picks.splice(st.pick, 1);
+        else picks[st.pick] = { ...picks[st.pick], rid: st.choice, qty: st.options.find((o) => o.rid === st.choice).qty };
+        if (!st.changed) st.edited = true; // retoque del plan guardado
+        st.plan = { ...st.plan, picks };
+        st.changed = true;
+        return go("plan", -1);
+      }
+      case "save": return finish(st.plan, "Plan guardado y lista al día");
+      case "delete":
+        if (!st.askDelete) { st.askDelete = true; t.textContent = "Toca otra vez para borrarlo"; return; }
+        return finish(null, "Plan borrado");
+    }
+  });
+
+  render(0);
+}
