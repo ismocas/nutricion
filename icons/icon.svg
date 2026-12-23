@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Nutrición">
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512"><stop offset="0" stop-color="#e8b48a"/><stop offset=".55" stop-color="#c98550"/><stop offset="1" stop-color="#ab6a3c"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <g fill="#0b0b0c" transform="translate(0 -9)">
+    <path d="M104 268H408A152 152 0 0 1 104 268Z" stroke="#0b0b0c" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M266 236C260 162 306 106 384 104C388 182 342 238 266 236Z"/>
+    <path d="M240 236C242 188 210 150 154 150C152 202 188 238 240 236Z"/>
+  </g>
+</svg>
