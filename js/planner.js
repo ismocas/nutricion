@@ -1,7 +1,7 @@
 // "Prepárame la compra": propone platos para varios días.
 // Guardado en "plan": { start: "YYYY-MM-DD", days, slots: [id], picks: [{ day, slot, rid, qty }] }
 import { storage } from "./storage.js";
-import { visibleRecipes, getRecipe, suggestServings, servingsFor, myAllergensIn } from "./recipes.js";
+import { visibleRecipes, getRecipe, suggestServings, servingsFor, myAllergensIn, proposable } from "./recipes.js";
 import { availability, history, daily, SLOT_MEAL, AFTER_GENTLE } from "./recommend.js";
 import { GENTLE } from "./recipes-data.js";
 import { includesIn } from "./tastes.js";
@@ -27,11 +27,12 @@ export const isLogged = (x) => getDay(x.day).entries.some((e) => e.slot === x.sl
 // Lo que aún está por cocinar: es lo que cuenta para la compra
 export const pendingPicks = (picks) => picks.filter((x) => x.day >= todayKey() && !isLogged(x));
 
-// Raciones totales de cada receta
+// Raciones totales de cada receta. Las de la app para varias personas se compran enteras
 export function dishesOf(picks) {
   const n = new Map();
   for (const x of picks) n.set(x.rid, (n.get(x.rid) || 0) + x.qty);
-  return [...n].map(([rid, servings]) => ({ r: getRecipe(rid), servings })).filter((d) => d.r);
+  return [...n].map(([rid, servings]) => ({ r: getRecipe(rid), servings })).filter((d) => d.r)
+    .map((d) => (d.r.mine ? d : { ...d, servings: d.r.serves > 1 ? Math.max(d.servings, d.r.serves) : d.servings }));
 }
 
 // ---------- Huecos ----------
@@ -61,7 +62,7 @@ function context(avoid = new Set()) {
     need: targets ? targets.protein / targets.kcal : 0,
     recipes: all.filter((r) => !replaced.has(r.id)).map((r) => ({
       r, keys: buyKeys(r), soon: availability(r).soon, inc: includesIn(r).length > 0,
-      gentle: r.mine || GENTLE.includes(r.id),
+      gentle: r.mine || r.gentle || GENTLE.includes(r.id),
       main: r.ings.filter((i) => ["Carnes y aves", "Pescados y mariscos"].includes(i.cat)).map((i) => i.id),
       unsafe: notForMe(r), // no se proponen, pero se pueden elegir
     })),
@@ -110,7 +111,7 @@ function rank(ctx, picks, day, slot, days) {
     // Lo que le cuesta: poco a poco (una vez cada dos días) y empezando por donde se nota menos
     if (x.inc) score += incCount < Math.ceil(days / 2) && (x.gentle || ctx.past.included >= AFTER_GENTLE) ? 6 : -60;
     if (x.unsafe) score -= 1000;
-    return { rid: r.id, qty, score, unsafe: x.unsafe };
+    return { rid: r.id, qty, score, unsafe: x.unsafe, skip: x.unsafe || !proposable(r) };
   }).sort((a, b) => b.score - a.score);
 }
 
@@ -121,7 +122,7 @@ export function makePlan({ start, days, slots, avoid }) {
   for (let i = 0; i < days; i++) {
     const day = shiftDay(start, i);
     for (const slot of openSlots(day, slots)) {
-      const best = rank(ctx, picks, day, slot, days).find((x) => !x.unsafe);
+      const best = rank(ctx, picks, day, slot, days).find((x) => !x.skip);
       if (best) picks.push({ day, slot, rid: best.rid, qty: best.qty });
     }
   }
@@ -130,7 +131,7 @@ export function makePlan({ start, days, slots, avoid }) {
 
 // Comidas elegidas para las que no hay ningún plato que le encaje (dietas, alergias o intolerancias muy restrictivas)
 export function emptySlots(slots) {
-  const all = visibleRecipes().filter((r) => !notForMe(r));
+  const all = visibleRecipes().filter((r) => !notForMe(r) && proposable(r));
   return slots.filter((id) => !all.some((r) => r.meals.includes(SLOT_MEAL[id])));
 }
 

@@ -1,10 +1,12 @@
 // Recetas: macros, alérgenos, cantidades y ración propuesta.
 import { RECIPE_DATA, ALLERGENS } from "./recipes-data.js";
+import { RECIPES_ES } from "./recipes-es.js";
+import { tagsOf, ALSO_DESSERT } from "./recipe-tags.js";
 import { getFood, norm, pluralize } from "./foods.js";
 import { ingredient, getKitchen, hasStove } from "./kitchen.js";
 import { getProfile, getTargets, fmt } from "./profile.js";
-import { fitFor } from "./tastes.js";
-import { getDishes, getDish, isDishId, dishRecipe } from "./mydishes.js";
+import { fitFor, dietBans } from "./tastes.js";
+import { getDishes, getDish, isDishId, dishRecipe, allergensInFood } from "./mydishes.js";
 import { getDay, totals, slotsFor, slotForNow, todayKey, SLOT_ORDER } from "./diary.js";
 
 export const MEALS = [
@@ -12,14 +14,16 @@ export const MEALS = [
   { id: "comida", label: "Comida", plural: "Comidas" },
   { id: "cena", label: "Cena", plural: "Cenas" },
   { id: "snack", label: "Snack", plural: "Snacks" },
+  { id: "postre", label: "Postre", plural: "Postres" },
 ];
 export const mealLabel = (id) => MEALS.find((m) => m.id === id)?.label || id;
 
 // "huevo 110*" → { id, grams, home: true } · "k-sal = al gusto" → { id, text }
+// "mejillones 120 = 500 g con cáscara" → { id, grams, show }: cuenta los gramos y enseña el texto
 function parseIng(str) {
   const [left, text] = str.split(" = ");
-  if (text) return { id: left.trim(), text: text.trim() };
-  const [id, amount] = left.split(" ");
+  const [id, amount] = left.trim().split(" ");
+  if (text) return amount ? { id, grams: parseFloat(amount), show: text.trim() } : { id, text: text.trim() };
   return { id, grams: parseFloat(amount), home: amount.endsWith("*") };
 }
 
@@ -28,15 +32,16 @@ let cache = null;
 
 // Se calcula la primera vez que hace falta y se guarda en memoria
 export function allRecipes() {
-  cache ??= RECIPE_DATA.map((data) => {
-    const r = { serves: 1, ...data }; // el recetario está escrito para 1 ración
+  cache ??= [...RECIPE_DATA, ...RECIPES_ES].map((data) => {
+    const r = { serves: 1, ...data, ...tagsOf(data) }; // si no dice otra cosa, está escrita para 1 persona
+    if (ALSO_DESSERT.includes(r.id)) r.meals = [...r.meals, "postre"];
     const ings = r.ing.map(parseIng).map((i) => ({ ...i, name: cleanName(i.id), cat: getFood(i.id)?.cat }));
     const ids = ings.map((i) => i.id);
     return {
       ...r,
       ings,
       ...macros(ings, r.serves),
-      allergens: Object.keys(ALLERGENS).filter((a) => ALLERGENS[a].some((id) => ids.includes(id))),
+      allergens: Object.keys(ALLERGENS).filter((a) => ALLERGENS[a].some((id) => ids.includes(id)) || ings.some((i) => allergensInFood(i).includes(a))),
       _n: norm([r.name, ...ings.map((i) => i.name)].join(" ")),
     };
   });
@@ -122,6 +127,23 @@ export function searchRecipes({ query = "", meal = null, quick = false, mine = f
     (!mine || r.mine) && (!meal || r.meals.includes(meal)) && (!quick || (r.min && r.min <= 15)) && words.every((w) => r._n.includes(w)));
 }
 
+// ---------- Para cuántas personas y qué se enseña en las listas ----------
+export const people = (n) => `${n} ${n === 1 ? "persona" : "personas"}`;
+// Las calorías son siempre las de 1 ración, y se dice
+export const cardLines = (r) => [
+  [r.min ? timeText(r.min) : "", `Para ${people(r.serves)}`].filter(Boolean).join(" · "),
+  `1 ración: ${fmt(Math.round(r.per.kcal))} kcal · ${fmt(Math.round(r.per.p))} g prot.`,
+];
+export function timeText(min) {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+// La app no propone por su cuenta caprichos ni platos para varias personas en el plan (los tuyos, sí)
+export const proposable = (r) => !r.treat && (r.mine || r.serves === 1);
+
+export const fitsDiet = (r, diet) => !r.unchecked && !r.ings.some((i) => dietBans(diet, i));
+
 // ---------- Alergias ----------
 // Alérgenos de la receta que el usuario ha marcado en su perfil
 export function myAllergensIn(r) {
@@ -139,6 +161,13 @@ const owns = (tool, tools) => (tool === "fuego" ? hasStove(tools) : tools.includ
 export function canCook(r) {
   const { tools } = getKitchen();
   return r.need.every((group) => group.split("|").some((t) => owns(t, tools)));
+}
+
+// Con qué se puede hacer, de lo que tiene: ["fuego", "horno"] · ["nada"] si no hay que cocinar
+export function needsOf(r) {
+  if (r.mine) return [];
+  const { tools } = getKitchen();
+  return r.need.length ? [...new Set(r.need.flatMap((group) => group.split("|").filter((t) => owns(t, tools))))] : ["nada"];
 }
 
 // Cuántas recetas quedan ocultas y por qué (para poder explicarlo)
@@ -159,7 +188,8 @@ export function stepsFor(r) {
   const { tools } = getKitchen();
   return r.steps.map((s) => {
     if (typeof s === "string") return [{ label: "", text: s }];
-    const mine = Object.keys(s).filter((t) => owns(t, tools));
+    // La air fryer solo se nombra si la receta entera se puede hacer con ella
+    const mine = Object.keys(s).filter((t) => owns(t, tools) && (t !== "airfryer" || r.need.some((g) => g.includes(t))));
     // Tostar pan: basta con una forma, la más cómoda (van en orden de preferencia)
     const use = "tostadora" in s ? mine.slice(0, 1) : mine;
     return use.map((t) => ({ label: use.length > 1 ? STEP_LABELS[t] : "", text: s[t] }));
@@ -195,15 +225,26 @@ const plural = (label, on) => (!on ? label : label.split(" ").map((w) => (w === 
 
 const roundGrams = (g) => (g >= 50 ? Math.round(g / 5) * 5 : Math.round(g));
 
+// "2 vasos" → "4 vasos" · "500 g con cáscara" → "1.000 g con cáscara" · "al gusto" no cambia
+function scaleText(text, k) {
+  const m = text.match(/^(½|\d+) (\S+)(.*)$/);
+  if (!m) return text;
+  const n = (m[1] === "½" ? 0.5 : Number(m[1])) * k;
+  if (m[2] === "g") return `${fmt(roundGrams(n))} g${m[3]}`;
+  const c = countText(n);
+  const word = m[2].replace(/s$/, ""); // "2 vasos" → vaso
+  return `${c.text} ${c.plural ? pluralize(word, 2) : word}${m[3]}`;
+}
+
 // { main: "2 uds", sub: "110 g" } para las raciones indicadas
 export function amountFor(r, it, servings) {
   const k = servings / r.serves;
-  if (it.text) {
-    const m = it.text.match(/^(½|\d+) (\S+)(.*)$/);
-    if (!m) return { main: it.text, sub: "" };
-    const c = countText((m[1] === "½" ? 0.5 : Number(m[1])) * k);
-    const word = m[2].replace(/s$/, ""); // "2 vasos" → vaso
-    return { main: `${c.text} ${c.plural ? pluralize(word, 2) : word}${m[3]}`, sub: "" };
+  if (it.text) return { main: scaleText(it.text, k), sub: "" };
+  if (it.show) {
+    const [main, sub] = it.show.split(" ; ");
+    const g = `${fmt(Math.round(it.grams * k))} g`;
+    const note = sub || (/^para freír/.test(main) ? "absorbe {g}" : /cáscara|concha/.test(main) ? "{g} limpios" : "{g}");
+    return { main: scaleText(main, k), sub: note.replace("{g}", g) };
   }
   // Plato propio: en la medida que eligió el usuario
   if (it.item) {
@@ -224,6 +265,7 @@ export function amountFor(r, it, servings) {
 // Lo mismo, pero para la lista de la compra: datos que se pueden sumar entre recetas
 export function useFor(r, it, servings) {
   if (it.text) return { text: amountFor(r, it, servings).main };
+  if (it.show && !/^para freír/.test(it.show)) return { text: amountFor(r, it, servings).main };
   const food = it.item ? null : getFood(it.id);
   const per = it.item ? it.item.portion : it.home ? homePortion(food, it.grams) : null;
   return { g: (it.grams * servings) / r.serves, unit: it.item?.unit || food?.unit || "g", per: per && { label: per.label, grams: per.grams } };
@@ -258,7 +300,7 @@ export function asDraft(r) {
 }
 
 // ---------- Franja y ración propuestas ----------
-const MEAL_SLOTS = { desayuno: ["desayuno"], comida: ["comida"], cena: ["cena"], snack: ["mediamanana", "merienda", "recena"] };
+const MEAL_SLOTS = { desayuno: ["desayuno"], comida: ["comida"], cena: ["cena"], snack: ["mediamanana", "merienda", "recena"], postre: ["comida", "cena"] };
 
 // La franja de ahora si la receta encaja; si no, la siguiente en la que encaje
 export function defaultSlot(r, dayKey = todayKey()) {
@@ -292,6 +334,6 @@ export function suggestServings(r, slot, dayKey = todayKey()) {
 
   const share = WEIGHT[slot] / (WEIGHT[slot] + pending.reduce((a, id) => a + WEIGHT[id], 0));
   const budget = Math.max(0, (left + inSlot) * share - inSlot);
-  return { qty: servingsFor(r, budget), left, budget, pending };
+  return { qty: r.meals[0] === "postre" ? 1 : servingsFor(r, budget), left, budget, pending };
 }
 export const servingsFor = (r, budget) => Math.min(MAX, Math.max(MIN, Math.round((budget / r.per.kcal) * 2) / 2));

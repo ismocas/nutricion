@@ -96,6 +96,9 @@ export function intolerancesIn(r) {
   }).filter(Boolean);
 }
 
+// ¿Se puede decir que la receta es "sin" eso? Solo si ningún ingrediente lo lleva ni puede llevarlo
+export const hasNone = (r, label) => r.ings.every((i) => !level(label, i));
+
 // Lo mismo para un alimento suelto (o una receta apuntada como alimento)
 export function intolerancesInFood(food) {
   if (!hasIntolerances()) return [];

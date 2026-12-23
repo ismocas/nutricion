@@ -2,7 +2,7 @@
 import { openDishEditor } from "./dishsheet.js";
 import { getDish, deleteDish } from "./mydishes.js";
 import { storage } from "./storage.js";
-import { getRecipe, recipeFood, asDraft, myAllergensIn, amountFor, cleanName, needText, stepsFor, mealLabel, defaultSlot, suggestServings, portionItems, withMods } from "./recipes.js";
+import { getRecipe, recipeFood, asDraft, myAllergensIn, amountFor, cleanName, needText, stepsFor, mealLabel, defaultSlot, suggestServings, portionItems, withMods, people, timeText } from "./recipes.js";
 import { availability, missingText, hasPantry, joinWords } from "./recommend.js";
 import { dishIcon } from "./icons.js";
 import { fmt, getProfile, getTargets } from "./profile.js";
@@ -34,7 +34,7 @@ export function openRecipe(id, opts = {}) {
   if (!base) return;
   const entry = entryId ? getDay(dayKey).entries.find((e) => e.id === entryId) : null;
   const r = withMods(base, entry?.mods);
-  const st = { view: "detail", cook: 1, askDelete: false, slot: null, qty: 1, touched: false, marks: {}, entryId: null, day: dayKey, started: false, direct: !!direct, items: null, showItems: false };
+  const st = { view: "detail", cook: base.serves, askDelete: false, slot: null, qty: 1, touched: false, marks: {}, entryId: null, day: dayKey, started: false, direct: !!direct, items: null, showItems: false };
   const isToday = dayKey === todayKey();
 
   const root = document.createElement("div");
@@ -51,6 +51,8 @@ export function openRecipe(id, opts = {}) {
     return `<button class="ob__icon star ${on ? "is-on" : ""}" data-k="fav" aria-pressed="${on}" aria-label="${on ? "Quitar de favoritos" : "Añadir a favoritos"}">${ICON_STAR}</button>`;
   };
 
+  // En "Añadir" los valores son los de todas las raciones que se van a comer
+  const nutriFor = (n) => `<p class="res-head rd__per">${n === 1 ? "Valores de una sola ración" : `Valores de ${fmtQ(n)} ${servingsWord(n)}`}</p>`;
   const nutri = (n, per = r.per) => `
     <div class="nutri__kcal"><span>${kcalOf(per.kcal * n)}</span> kcal</div>
     <div class="nutri__grid">
@@ -128,19 +130,27 @@ export function openRecipe(id, opts = {}) {
   }
 
   const setCook = (n) => {
-    st.cook = Math.min(maxCook, Math.max(1, n));
-    root.querySelector("[data-cook-n]").textContent = `${st.cook} ${servingsWord(st.cook)}`;
-    root.querySelector('[data-cook="-1"]').disabled = st.cook <= 1;
+    st.cook = Math.min(maxCook, Math.max(minCook, n));
+    root.querySelector("[data-cook-n]").textContent = people(st.cook);
+    root.querySelector('[data-cook="-1"]').disabled = st.cook <= minCook;
     root.querySelector('[data-cook="1"]').disabled = st.cook >= maxCook;
     root.querySelector("[data-ings]").innerHTML = ingsHtml();
     root.querySelector("[data-more]").innerHTML = moreHtml();
     root.querySelector("[data-buy]").innerHTML = buyHtml();
   };
-  const maxCook = Math.max(8, r.serves);
+  // Una receta de la app para varios no baja de la mitad: un cocido o un bizcocho para uno no salen
+  const minCook = r.mine ? 1 : Math.ceil(r.serves / 2);
+  const maxCook = Math.max(8, r.serves * 2);
 
-  // Los tiempos son para 1 ración: al subirlas, avisa de lo que cambia
-  const moreHtml = () => (r.mine || st.cook <= r.serves ? "" : `
-    <p><b>Para ${st.cook} raciones:</b> ${r.more ? esc(r.more.charAt(0).toLowerCase() + r.more.slice(1)) : "los tiempos de los pasos son para una. Usa un recipiente más grande y, si hace falta, cocina unos minutos más, hasta que quede como indica cada paso."}</p>`);
+  // Los tiempos son para las personas de la receta: al cambiarlas, avisa de lo que cambia
+  const moreHtml = () => {
+    if (r.mine || st.cook === r.serves) return "";
+    const base = `los tiempos de los pasos son para ${people(r.serves)}.`;
+    const text = st.cook < r.serves ? `${base} Usa un recipiente más pequeño y empieza a mirarlo antes: puede tardar algo menos.`
+      : r.more ? r.more.charAt(0).toLowerCase() + r.more.slice(1)
+      : `${base} Usa un recipiente más grande y, si hace falta, cocina unos minutos más, hasta que quede como indica cada paso.`;
+    return `<p><b>Para ${people(st.cook)}:</b> ${esc(text)}</p>`;
+  };
 
   function renderDetail(dir) {
     root.innerHTML = `
@@ -150,7 +160,8 @@ export function openRecipe(id, opts = {}) {
           <div class="rd__icon">${dishIcon(r.icon)}</div>
           <p class="eyebrow">${r.mine ? '<span class="tag tag--solo" style="margin-right:8px">Tuyo</span>' : ""}${r.meals.map(mealLabel).join(" · ")}</p>
           <h1 class="h1">${esc(r.name)}</h1>
-          ${r.min ? `<p class="lead">${[`${r.min} min`, ...r.need.map(needText)].join(" · ")}</p>` : ""}
+          ${r.min ? `<p class="lead">${[timeText(r.min), ...r.need.map(needText)].join(" · ")}</p>` : ""}
+          <p class="rd__for"><b>Receta para ${people(r.serves)}</b>${r.treat ? '<span class="tag">Capricho</span>' : ""}</p>
           <div class="rd__acts">${r.mine
             ? `<button data-k="edit">Editar</button><button data-k="copy">Duplicar</button><button data-k="delete" class="is-danger">Borrar</button>`
             : `<button data-k="version">Hacer mi versión</button>`}</div>
@@ -162,16 +173,17 @@ export function openRecipe(id, opts = {}) {
           ${r.without.length ? `<div class="notice"><p><b>Hazla sin ${esc(joinWords(r.without))}.</b> Ya no cuenta en los ingredientes ni en las calorías. Cuando aparezca en los pasos, sáltatelo.</p></div>` : ""}
 
           <div class="card nutri">
-            <p class="res-head rd__per">Por ración</p>
+            <p class="res-head rd__per">Valores de una sola ración</p>
             ${nutri(1)}
+            ${r.serves > 1 ? `<p class="rd__whole">La receta entera, para ${people(r.serves)}, son ${kcalOf(r.per.kcal * r.serves)} kcal.</p>` : ""}
           </div>
 
           <div class="rd__head">
             <h2 class="h2">Ingredientes</h2>
             <div class="mini-step">
-              <button data-cook="-1" aria-label="Menos raciones" ${st.cook <= 1 ? "disabled" : ""}>−</button>
-              <span data-cook-n>${st.cook} ${servingsWord(st.cook)}</span>
-              <button data-cook="1" aria-label="Más raciones" ${st.cook >= 8 ? "disabled" : ""}>+</button>
+              <button data-cook="-1" aria-label="Para menos personas" ${st.cook <= minCook ? "disabled" : ""}>−</button>
+              <span data-cook-n>${people(st.cook)}</span>
+              <button data-cook="1" aria-label="Para más personas" ${st.cook >= maxCook ? "disabled" : ""}>+</button>
             </div>
           </div>
           ${have ? `<p class="ri-sum">${esc(missingText(have))}</p>` : ""}
@@ -179,11 +191,10 @@ export function openRecipe(id, opts = {}) {
           ${basicsHtml}
           <div class="rd__buy" data-buy>${buyHtml()}</div>
 
-          ${r.serves > 1 ? `<button class="link link--left" data-k="whole">Ver las cantidades para ${r.serves} raciones</button>` : ""}
-
           ${r.steps.length ? '<h2 class="h2 rd__title">Preparación</h2>' : ""}
           <ol class="rs-list">${stepsFor(r).map((alts) => `<li>${alts.map((a) => `<p>${a.label ? `<b>${a.label}:</b> ` : ""}${esc(a.text)}</p>`).join("")}</li>`).join("")}</ol>
           <div class="rd__more" data-more>${moreHtml()}</div>
+          ${r.tip ? `<div class="rd__more"><p><b>Consejo:</b> ${esc(r.tip)}</p></div>` : ""}
 
           <p class="disclaimer">${r.allergens.length ? `Contiene: ${esc(r.allergens.join(", ").toLowerCase())}. ` : ""}Valores aproximados, calculados con ${r.mine ? "las cantidades que has puesto" : "los ingredientes en crudo"}. ${r.unchecked ? "No podemos comprobar los alérgenos de los productos de súper ni de los alimentos que has creado. " : ""}Si tienes alergias, revisa siempre las etiquetas.</p>
         </div>
@@ -298,7 +309,7 @@ export function openRecipe(id, opts = {}) {
           </div>
           <p class="rd__hint" data-hint>${hintHtml()}</p>
 
-          <div class="card nutri" data-nutri>${nutri(st.qty, cur().per)}</div>
+          <div class="card nutri" data-nutri>${nutriFor(st.qty)}${nutri(st.qty, cur().per)}</div>
           <p class="nutri__extra" data-after>${afterHtml()}</p>
           <div data-items>${itemsHtml()}</div>
         </div>
@@ -312,7 +323,7 @@ export function openRecipe(id, opts = {}) {
   // Solo los números, para no cerrar el teclado
   function refreshAdd() {
     root.querySelector("[data-unit]").textContent = servingsWord(st.qty);
-    root.querySelector("[data-nutri]").innerHTML = nutri(st.qty, cur().per);
+    root.querySelector("[data-nutri]").innerHTML = nutriFor(st.qty) + nutri(st.qty, cur().per);
     root.querySelector("[data-hint]").innerHTML = hintHtml();
     root.querySelector("[data-after]").textContent = afterHtml();
     root.querySelector('[data-k="add"]').disabled = !canAdd();
@@ -431,7 +442,6 @@ export function openRecipe(id, opts = {}) {
     switch (d.k) {
       case "close": return close();
       case "buy": return buy();
-      case "whole": return setCook(r.serves);
       case "version": return editor(asDraft(r));
       case "edit": return editor(getDish(r.id));
       case "copy": return editor({ ...getDish(r.id), id: undefined, name: `${r.name} (copia)`.slice(0, 60) });

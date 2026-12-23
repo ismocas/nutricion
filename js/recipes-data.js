@@ -20,7 +20,7 @@ const TOSTAR = {
   fuego: "Pon el pan en una sartén sin aceite, a fuego medio, unos 2 minutos por cada lado, hasta que esté dorado.",
   horno: "Pon el pan sobre la rejilla del horno a 200 °C unos 5 minutos, hasta que esté dorado.",
 };
-const PRECALENTAR = (h, a) => ({
+export const PRECALENTAR = (h, a) => ({
   horno: `Enciende el horno a ${h} °C, con calor arriba y abajo, y espera unos 10 minutos a que se caliente.`,
   airfryer: `Precalienta la air fryer a ${a} °C durante 3 minutos.`,
 });

@@ -3,6 +3,7 @@
 // Los ingredientes llegan ya con { id, name, cat } (los prepara recipes.js).
 import { REMOVABLE, KEY_INGS } from "./recipes-data.js";
 import { flagsOf, norm } from "./foods.js";
+import { allergensInFood } from "./mydishes.js";
 import { getProfile } from "./profile.js";
 
 // ---------- Reconocer un alimento escrito por el usuario ----------
@@ -25,19 +26,19 @@ const GROUPS = [
   ["hortaliza", (i) => i.cat === VEG && !NOT_VEG.test(i.id)],
   ["fruta", (i) => i.cat === "Frutas" && i.id !== "limon"],
   ["legumbre", (i) => /^(garbanzos|lentejas|alubias|judiones|habas|habitas|frijoles|guisantes-secos)/.test(i.id)],
-  ["pescado azul", (i) => /^(salmon|atun|sardinas|caballa|anchoas)/.test(i.id)],
+  ["pescado azul", (i) => /^(salmon|atun|bonito|ventresca|sardinas|caballa|melva|jurel|boquerones|anchoas)/.test(i.id)],
   ["pescado blanco", (i) => /^(merluza|bacalao|dorada|lubina|lenguado|rape)/.test(i.id)],
   ["pescado", (i) => isFish(i) && !isShellfish(i)],
   ["marisco", isShellfish],
   ["carne", (i) => MEAT.includes(i.cat)],
   ["carne roja", (i) => /ternera|cordero/.test(i.id)],
-  ["cerdo", (i) => /cerdo|jamon|chorizo|bacon|lomo-/.test(i.id)],
+  ["cerdo", (i) => /cerdo|jamon|chorizo|bacon|lomo-|panceta|tocino|lacon|morcilla|sobrasada|salchich|longaniza|fuet|iberic/.test(i.id)],
   ["embutido", (i) => i.cat === "Embutidos"],
   ["queso", (i) => i.cat === "Quesos" || i.id.startsWith("queso")],
   ["lacteo", (i) => DAIRY.includes(i.cat)],
   ["fruto seco", (i) => i.cat === "Frutos secos y semillas" && !i.id.startsWith("semillas")],
   ["seta", (i) => /^(champinones|seta|portobello|shiitake|boletus|niscalos)/.test(i.id)],
-  ["picante", (i) => /guindilla|picante/.test(i.id)],
+  ["picante", (i) => /guindilla|picante|cayena|chile|jalapeno|tabasco|sriracha/.test(i.id)],
 ];
 
 // { ids: ingredientes de la receta que coinciden, named: si el plato va justo de eso }
@@ -54,22 +55,22 @@ export function matchTag(r, tag) {
 }
 
 // ---------- Dieta ----------
-function dietBans(diet, i) {
+export function dietBans(diet, i) {
   if (!diet || diet === "omnivora") return false;
-  if (MEAT.includes(i.cat) || i.id === "k-caldo-de-pollo") return true;
+  if (MEAT.includes(i.cat) || /caldo-de-(pollo|carne|jamon)|manteca-|gelatina-neutra/.test(i.id)) return true;
   if (diet === "pescetariana") return false;
-  if (isFish(i)) return true;
+  if (isFish(i) || /caldo-de-pescado|salsa-de-(pescado|ostras)/.test(i.id)) return true;
   if (diet === "vegetariana") return false;
   // Vegana
-  return i.cat === "Huevos" || DAIRY.includes(i.cat) || i.id === "miel" || i.id === "pesto" || i.id === "noquis";
+  return i.cat === "Huevos" || DAIRY.includes(i.cat) || i.id === "miel" || i.id === "pesto" || i.id === "noquis" || allergensInFood(i).some((a) => a === "Leche" || a === "Huevo");
 }
 
 // ---------- Resultado para una receta ----------
 // Casi siempre secundarios; el resto de casos está en REMOVABLE, receta a receta
 const MINOR = new Set(["cebolla", "ajo", "limon", "miel"]);
 function canRemove(r, id, named) {
-  if (REMOVABLE[r.id]?.includes(id)) return true;
-  if (named || KEY_INGS[r.id]?.includes(id)) return false;
+  if (REMOVABLE[r.id]?.includes(id) || r.drop?.includes(id)) return true;
+  if (named || KEY_INGS[r.id]?.includes(id) || r.key?.includes(id)) return false;
   return MINOR.has(id) || id.startsWith("k-");
 }
 

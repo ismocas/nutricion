@@ -15,7 +15,8 @@ import { myShops, productsReady, loadMyProducts, productsWaitText, searchProduct
 import { shopLabel } from "./shops.js";
 import { openShopSheet } from "./shopsheet.js";
 import { intolerancesIn, intolerancesInFood, intoleranceText, feelsBad, hasIntolerances } from "./intolerances.js";
-import { getRecipe, searchRecipes, kitchenReady, mealLabel } from "./recipes.js";
+import { getRecipe, searchRecipes, kitchenReady, mealLabel, cardLines } from "./recipes.js";
+import { applyFilter, countActive, filterButton, activeHtml, removeFilter, openFilters } from "./filters.js";
 import { availability, missingText, hasPantry, joinWords, SLOT_MEAL } from "./recommend.js";
 import { openRecipe } from "./recipesheet.js";
 import { openDishEditor } from "./dishsheet.js";
@@ -168,10 +169,9 @@ const recipeRow = (id, name, meta, { tag = "", qty = "", notes = [] } = {}) => `
   </div>`;
 
 function recipeCard(r, a) {
-  const meta = [r.min ? `${r.min} min` : "", `${fmt(Math.round(r.per.kcal))} kcal`, `${fmt(Math.round(r.per.p))} g prot.`].filter(Boolean).join(" · ")
-    + (a?.tier ? `<br>${esc(missingText(a))}` : "");
+  const meta = cardLines(r).map(esc).join("<br>") + (a?.tier ? `<br>${esc(missingText(a))}` : "");
   return recipeRow(r.id, r.name, meta, {
-    tag: r.mine ? "Tuyo" : "",
+    tag: r.mine ? "Tuyo" : r.treat ? "Capricho" : "",
     notes: [intoleranceText(intolerancesIn(r)), r.without.length ? `Hazla sin ${joinWords(r.without)}` : ""],
   });
 }
@@ -262,14 +262,22 @@ function recipesFoundHtml(list) {
     + (all ? "" : `<button class="create-link" data-a="more-recipes"><b>Ver las ${list.length} recetas</b></button>`);
 }
 
+const onlySweets = (f) => f.meal?.length === 1 && f.meal[0] === "postre";
+
 // Pestaña Recetas: las que encajan en esta comida, primero tus platos y lo que puede hacer ya
 function recipesTabHtml() {
   const ready = kitchenReady();
   const meal = SLOT_MEAL[s.slot];
-  const list = recipesShown(s.allMeals ? {} : { meal });
+  const f = s.filter || {}, filtered = countActive(f) > 0;
+  // Si no pide otra cosa, las de esta comida; los postres van aparte, al final
+  const every = applyFilter(recipesShown(), f);
+  const free = s.allMeals || f.meal?.length > 0;
+  const list = free ? every : every.filter((r) => r.meals.includes(meal));
+  const sweets = free || meal === "desayuno" ? [] : every.filter((r) => r.meals.includes("postre") && !r.meals.includes(meal));
   const mine = list.filter((r) => r.mine), app = list.filter((r) => !r.mine);
   const pantryOn = hasPantry();
-  let html = list.length ? `<p class="rec-tip">Toca una receta para ver cómo se hace, o <b>+</b> para añadirla directamente.</p>` : "";
+  let html = ready ? `<div class="rec-filter">${filterButton(f, 'data-a="filter"')}${meal === "desayuno" ? "" : `<button class="chip" data-a="sweets" aria-pressed="${onlySweets(f)}">Postres</button>`}</div>${activeHtml(f, "data-unfilter")}` : "";
+  if (list.length || sweets.length) html += `<p class="rec-tip">Toca una receta para ver cómo se hace, o <b>+</b> para añadirla directamente.</p>`;
   if (mine.length) html += sectionHead("Tus platos") + mine.map((r) => recipeCard(r)).join("");
   if (ready && pantryOn) {
     const rows = app.map((r) => ({ r, a: availability(r) }));
@@ -278,6 +286,7 @@ function recipesTabHtml() {
       return own.length ? sectionHead(title) + own.map((x) => recipeCard(x.r, x.a)).join("") : "";
     }).join("");
   } else if (app.length) html += (mine.length ? sectionHead("Recetas de la app") : "") + app.map((r) => recipeCard(r)).join("");
+  if (sweets.length) html += sectionHead("Postres") + sweets.map((r) => recipeCard(r, ready && pantryOn ? availability(r) : null)).join("");
   const create = createRow("¿No está tu plato? Crear mi plato").replace('data-a="create"', 'data-a="create-dish"');
   if (!ready) {
     const setup = getKitchen().setupDone;
@@ -286,9 +295,9 @@ function recipesTabHtml() {
       <button class="btn btn--ghost btn--block" data-a="${setup ? "tools" : "setup"}">${setup ? "Elegir utensilios" : "Configurar mi cocina"}</button>
     </div>${create}`;
   }
-  if (!list.length) html += `<p class="sheet__hint">No hay recetas ${s.allMeals ? "que puedas hacer" : "para esta comida"}.</p>`;
+  if (!list.length && !sweets.length) html += `<p class="sheet__hint">No hay recetas ${filtered ? "con esos filtros" : s.allMeals ? "que puedas hacer" : "para esta comida"}.</p>`;
   const more = s.allMeals ? `Ver solo las de ${mealLabel(meal).toLowerCase()}` : "Ver también las de otras comidas";
-  return `${html}<button class="create-link" data-a="all-meals"><b>${more}</b></button>${create}`;
+  return `${html}${f.meal?.length ? "" : `<button class="create-link" data-a="all-meals"><b>${more}</b></button>`}${create}`;
 }
 
 // Las especias no están entre los alimentos: se explica por qué
@@ -825,6 +834,9 @@ function onClick(e) {
   if (d.recipe) return openRecipeFor(d.recipe);
   if (d.recipeAdd) return openRecipeFor(d.recipeAdd, { direct: true, qty: Number(d.rqty) || undefined });
   if (d.a === "more-recipes") { s.moreRecipes = true; return refreshResults(true); }
+  if (d.a === "filter") return openFilters({ filter: s.filter || {}, list: recipesShown(), onApply: (f) => { s.filter = f; refreshResults(); } });
+  if (d.a === "sweets") { const f = s.filter || {}; s.filter = { ...f, meal: onlySweets(f) ? [] : ["postre"] }; return refreshResults(); }
+  if (d.unfilter !== undefined) { s.filter = removeFilter(s.filter, d.unfilter); return refreshResults(); }
   if (d.a === "all-meals") { s.allMeals = !s.allMeals; return refreshResults(); }
   if (d.a === "create-dish") {
     const mine = s;

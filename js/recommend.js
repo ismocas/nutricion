@@ -21,7 +21,15 @@ const SAME = [
   ["arroz-blanco-cocido", "arroz-blanco-crudo", "arroz-basmati-crudo", "arroz-jazmin-crudo", "arroz-vaporizado-crudo", "arroz-bomba-crudo"], ["arroz-integral-cocido", "arroz-integral-crudo"],
   ["cuscus-cocido", "cuscus-crudo"], ["quinoa-cocida", "quinoa-cruda"], ["patata-cocida", "patata", "patata-asada"], ["boniato-asado", "boniato"], ["huevo-frito", "huevo"],
   ["clara-de-huevo", "huevo"], ["yema-de-huevo", "huevo"], ["pechuga-de-pollo-a-la-plancha", "pechuga-de-pollo"],
-  ["atun-en-lata-al-natural-escurrido", "atun-en-lata-en-aceite-escurrido"],
+  ["atun-en-lata-al-natural-escurrido", "atun-en-lata-en-aceite-escurrido", "bonito-en-aceite-escurrido", "ventresca-de-atun-en-aceite"],
+  ["bonito-del-norte", "atun-fresco"], ["dorada", "lubina"], ["sepia", "calamares", "pota", "chipirones"],
+  ["jamon-serrano", "jamon-iberico", "paleta-serrana", "paleta-iberica", "tacos-de-jamon-serrano"],
+  ["chorizo", "chorizo-para-cocinar", "chorizo-iberico"], ["morcilla-de-cebolla", "morcilla-de-arroz"], ["panceta-curada", "panceta-de-cerdo", "tocino", "bacon"],
+  ["lentejas-pardinas-secas", "lentejas-secas"], ["alubias-secas", "judiones"], ["guisantes", "guisantes-en-conserva"],
+  ["queso-semicurado", "queso-tierno", "queso-manchego-semicurado", "gouda", "edam", "havarti", "queso-en-lonchas"],
+  ["morcillo-de-ternera", "carne-de-ternera-para-guisar", "aguja-de-ternera", "espaldilla-de-ternera"], ["escalope-de-ternera", "ternera-magra-filete"],
+  ["caldo-de-pescado-brik", "pastilla-de-caldo-de-pescado"], ["vino-blanco", "k-vino-blanco-para-cocinar"],
+  ["aceitunas", "aceitunas-negras", "aceitunas-rellenas-de-anchoa", "aceitunas-alinadas"],
   ["queso-fresco-tipo-burgos", "queso-fresco-light", "queso-fresco-de-cabra"],
   ["queso-parmesano", "queso-rallado", "mozzarella-rallada", "grana-padano", "pecorino"],
   ["mozzarella", "mozzarella-de-bufala"],
@@ -56,7 +64,7 @@ const SAME = [
 
 // Sal, aceite y especias no cuentan como "te falta". Estos sí, aunque estén en ese grupo.
 const NOT_BASIC = new Set(["k-caldo-de-pollo", "k-caldo-de-verduras", "k-levadura-quimica", "k-mostaza"]);
-const isBasic = (id) => id.startsWith("aceite-de-oliva") || (id.startsWith("k-") && !NOT_BASIC.has(id));
+const isBasic = (id) => id.startsWith("aceite-de-oliva") || id === "agua" || (id.startsWith("k-") && !NOT_BASIC.has(id));
 
 export const hasPantry = () => Object.keys(getKitchen().pantry).length > 0;
 
@@ -88,7 +96,7 @@ export function availability(r) {
       unsure.push(name.toLowerCase());
     } else if (isBasic(id)) {
       items[id] = { state: "basic" };
-      basics.push(name.toLowerCase());
+      if (id !== "agua") basics.push(name.toLowerCase());
     } else {
       items[id] = { state: pantry[id] ? "expired" : "missing" };
       missing.push(name.toLowerCase());
@@ -157,10 +165,12 @@ export function forToday() {
   // Si hizo su versión de una receta, se propone la suya y no la original
   const replaced = new Set(all.filter((r) => r.mine && r.from).map((r) => r.from));
   // Lo que le sienta mal puede verlo y elegirlo, pero no se lo proponemos
-  const scored = all.filter((r) => r.meals.includes(SLOT_MEAL[slot]) && !replaced.has(r.id) && !intolerancesIn(r).length).map((r) => {
+  const scored = all.filter((r) => r.meals.includes(SLOT_MEAL[slot]) && !replaced.has(r.id) && !r.treat && !intolerancesIn(r).length).map((r) => {
     const a = availability(r);
     const inc = includesIn(r);
     let score = daily(r.id, day) * 8;
+    if (!r.mine) score -= r.serves > 1 ? 12 : 0; // para hoy, mejor lo que se hace para uno
+    if (!r.mine && r.min > 60) score -= 10;
     if (pantryOn) score += a.tier === 0 ? 25 : -9 * Math.min(6, a.missing.length);
     if (a.soon.length) score += 24 + 4 * (a.soon.length - 1);
 
@@ -185,7 +195,7 @@ export function forToday() {
 
   // Como mucho una con algo que le cuesta, y empezando por donde se nota poco
   const plain = scored.filter((x) => !x.inc.length);
-  const extra = scored.find((x) => x.inc.length && (included >= AFTER_GENTLE || x.r.mine || GENTLE.includes(x.r.id)));
+  const extra = scored.find((x) => x.inc.length && (included >= AFTER_GENTLE || x.r.mine || x.r.gentle || GENTLE.includes(x.r.id)));
   const picks = [];
   const room = extra ? COUNT - 1 : COUNT;
   while (picks.length < room && plain.length) {
