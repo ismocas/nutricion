@@ -693,6 +693,17 @@ body.ob-open { overflow: hidden; }
   display: grid; place-items: center;
   border: 1px solid var(--line); color: var(--copper-hi);
 }
+/* Receta: tocarla la abre y el + la añade */
+.food--rec { padding: 0; gap: 0; }
+.food--rec:active { background: none; }
+.food__open { flex: 1; min-width: 0; padding: 14px 8px 14px 4px; text-align: left; }
+.food__open:active { background: var(--surface); }
+.food__plus { flex: none; align-self: stretch; display: grid; place-items: center; padding: 0 4px 0 12px; }
+.rec-tip { margin: 6px 4px 4px; font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.rec-tip b { color: var(--copper-hi); }
+.rec-gate { margin: 16px 0 8px; }
+.rec-gate p { margin-bottom: 14px; font-size: 14.5px; line-height: 1.5; color: var(--text-2); }
+.rd__logged { margin-bottom: 10px; text-align: center; font-size: 14px; color: var(--text-2); }
 .food__add svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
 
 .amount { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 32px; }
@@ -808,6 +819,8 @@ body.ob-open { overflow: hidden; }
 .seg__btn[aria-selected="true"] { background: var(--surface-2); color: var(--copper-hi); font-weight: 600; box-shadow: 0 0 0 1px var(--copper-lo) inset; }
 
 .seg--2 { grid-template-columns: repeat(2, 1fr); }
+.seg--4 { grid-template-columns: repeat(4, auto); }
+.seg--4 .seg__btn { font-size: 12.5px; white-space: nowrap; }
 
 /* ---------- Mi cocina ---------- */
 .kc-tabs { margin: 0 0 16px; }
