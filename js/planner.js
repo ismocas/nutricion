@@ -104,12 +104,12 @@ function goalFor(day, slots, t = getTargets()) {
 // Hasta el margen apenas cuenta; a partir de ahí, mucho
 const beyond = (x, margin) => (x <= margin ? x * 0.25 : margin * 0.25 + x - margin);
 // Cuánto se aleja del objetivo. Quedarse corto de proteína es peor que pasarse
-function missBy(sum, goal) {
+const missBy = (sum, goal) => missOf(sum.kcal, sum.p, sum.c, sum.f, goal);
+function missOf(kcal, p, c, f, goal) { // con números sueltos: se llama miles de veces
   if (!goal) return 0;
-  const per = (m, least) => (sum[m] - goal[m]) / Math.max(goal[m], least);
-  const p = per("p", 1);
-  return beyond(Math.abs(per("kcal", 1)), 0.05) * 3 + (p < 0 ? beyond(-p, 0.05) * 3 : beyond(p, 0.15))
-    + beyond(Math.abs(per("c", goal.kcal * 0.04)), 0.1) * 1.2 + beyond(Math.abs(per("f", goal.kcal * 0.02)), 0.1) * 1.2;
+  const dp = (p - goal.p) / Math.max(goal.p, 1);
+  return beyond(Math.abs(kcal - goal.kcal) / Math.max(goal.kcal, 1), 0.05) * 3 + (dp < 0 ? beyond(-dp, 0.05) * 3 : beyond(dp, 0.15))
+    + beyond(Math.abs(c - goal.c) / Math.max(goal.c, goal.kcal * 0.04), 0.1) * 1.2 + beyond(Math.abs(f - goal.f) / Math.max(goal.f, goal.kcal * 0.02), 0.1) * 1.2;
 }
 const offTarget = (sum, goal) => !!goal && (Math.abs(sum.kcal / goal.kcal - 1) > 0.12 || sum.p < goal.p * 0.88);
 
@@ -186,25 +186,31 @@ function scoreDay(set, goal) {
 
 // Elige a la vez todas las comidas del día. Parte de varias combinaciones y cambia
 // los platos uno a uno mientras el día mejore; se queda con la mejor.
-const STARTS = 24;
+const STARTS = 14;
 function chooseDay(ctx, picks, day, slots, days) {
   const goal = goalFor(day, slots, ctx.targets);
-  const pools = slots.map((id) => optionsFor(ctx, picks, day, id, days, goal && (goal.kcal * SLOT_WEIGHT[id]) / weigh(slots))).filter((l) => l.length);
+  const pools = slots.map((id) => optionsFor(ctx, picks, day, id, days, goal && (goal.kcal * SLOT_WEIGHT[id]) / weigh(slots)))
+    .filter((l) => l.length).map((l) => l.sort((a, b) => b.s - a.s)); // de más a menos puntos, para poder parar antes
   if (!pools.length) return [];
   let best = null, bestScore = -Infinity;
   for (let n = 0; n < STARTS; n++) {
-    const set = pools.map((list) => (n ? list[Math.floor(daily(day + list[0].slot, "inicio" + n + ctx.avoid.size) * list.length)] : list.reduce((a, b) => (b.s > a.s ? b : a))));
+    const set = pools.map((list) => (n ? list[Math.floor(daily(day + list[0].slot, "inicio" + n + ctx.avoid.size) * list.length)] : list[0]));
     for (let round = 0; round < 8; round++) {
       let moved = false;
       for (let i = 0; i < pools.length; i++) {
         const rest = set.filter((_, j) => j !== i), others = rest.reduce((a, o) => add(a, o), zero());
-        const val = (o) => {
-          let s = o.s;
-          for (const r of rest) s += clash(o, r);
-          return s - MACRO_POINTS * missBy({ kcal: others.kcal + o.kcal, p: others.p + o.p, c: others.c + o.c, f: others.f + o.f }, goal);
+        // Todo lo que se suma a "s" resta: en cuanto un plato no puede ganar al mejor, se deja de mirar
+        const val = (o, min) => {
+          let s = o.s - MACRO_POINTS * missOf(others.kcal + o.kcal, others.p + o.p, others.c + o.c, others.f + o.f, goal);
+          for (const r of rest) { if (s <= min) return s; s += clash(o, r); }
+          return s;
         };
-        let top = set[i], topVal = val(top);
-        for (const o of pools[i]) { const v = val(o); if (v > topVal + 1e-6) { top = o; topVal = v; } }
+        let top = set[i], topVal = val(top, -Infinity);
+        for (const o of pools[i]) {
+          if (o.s <= topVal) break;
+          const v = val(o, topVal);
+          if (v > topVal + 1e-6) { top = o; topVal = v; }
+        }
         if (top !== set[i]) { set[i] = top; moved = true; }
       }
       if (!moved) break;

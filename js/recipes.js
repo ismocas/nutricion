@@ -4,6 +4,7 @@ import { RECIPES_ES } from "./recipes-es.js";
 import { RECIPES_MUNDO } from "./recipes-mundo.js";
 import { RECIPES_DULCES } from "./recipes-dulces.js";
 import { RECIPES_PICOTEO } from "./recipes-picoteo.js";
+import { RECIPES_LIGERAS } from "./recipes-ligeras.js";
 import { tagsOf, ALSO_DESSERT } from "./recipe-tags.js";
 import { getFood, norm, pluralize } from "./foods.js";
 import { ingredient, getKitchen, hasStove } from "./kitchen.js";
@@ -36,7 +37,7 @@ let cache = null;
 
 // Se calcula la primera vez que hace falta y se guarda en memoria
 export function allRecipes() {
-  cache ??= [...RECIPE_DATA, ...RECIPES_ES, ...RECIPES_MUNDO, ...RECIPES_DULCES, ...RECIPES_PICOTEO].map((data) => {
+  cache ??= [...RECIPE_DATA, ...RECIPES_ES, ...RECIPES_MUNDO, ...RECIPES_DULCES, ...RECIPES_PICOTEO, ...RECIPES_LIGERAS].map((data) => {
     const r = { serves: 1, ...data, ...tagsOf(data) }; // si no dice otra cosa, está escrita para 1 persona
     if (ALSO_DESSERT.includes(r.id)) r.meals = [...r.meals, "postre"];
     const ings = r.ing.map(parseIng).map((i) => ({ ...i, name: cleanName(i.id), cat: getFood(i.id)?.cat }));
