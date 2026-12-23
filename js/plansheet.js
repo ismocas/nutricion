@@ -1,5 +1,5 @@
 // Hoja "Prepárame la compra": días y comidas → platos propuestos → a la lista.
-import { makePlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday } from "./planner.js";
+import { makePlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday, lastDay } from "./planner.js";
 import { applyPlan, buyKeys } from "./shopping.js";
 import { getRecipe, kitchenReady, myAllergensIn } from "./recipes.js";
 import { joinWords } from "./recommend.js";
@@ -12,6 +12,7 @@ import { fmt } from "./profile.js";
 import { dishIcon, icons } from "./icons.js";
 import { showToast } from "./toast.js";
 import { intolerancesIn, intoleranceText } from "./intolerances.js";
+import { getFreeDays, daysBetween } from "./freedays.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
@@ -79,6 +80,9 @@ export function openPlan({ onDone } = {}) {
   const startsToday = () => st.start !== "tomorrow" && canStartToday([...st.slots]);
   function renderSetup(dir) {
     const today = canStartToday([...st.slots]);
+    const start = startsToday() ? todayKey() : shiftDay(todayKey(), 1);
+    const free = getFreeDays().filter((k) => k >= start && k <= shiftDay(start, st.days - 1));
+    const allFree = free.length === st.days;
     page({
       dir, back: !!st.plan, title: "Prepárame la compra",
       body: `
@@ -92,8 +96,9 @@ export function openPlan({ onDone } = {}) {
         ${st.slots.size ? `<div class="group">
           <p class="group__label">Empezamos</p>
           <div class="chips">${today ? chip('data-start="today"', "Hoy", startsToday()) : ""}${chip('data-start="tomorrow"', "Mañana", !startsToday())}</div>
-        </div>` : ""}`,
-      foot: `<button class="btn btn--primary btn--block" data-k="propose" ${st.slots.size ? "" : "disabled"}>Continuar</button>`,
+        </div>` : ""}
+        ${free.length ? `<p class="group__hint" style="margin-top:4px">${allFree ? "Todos esos días son libres: elige más días o quítalos en Hoy." : `Sin platos en tus días libres: ${esc(joinWords(free.map((k) => dayLabel(k).toLowerCase())))}.`}</p>` : ""}`,
+      foot: `<button class="btn btn--primary btn--block" data-k="propose" ${st.slots.size && !allFree ? "" : "disabled"}>Continuar</button>`,
     });
   }
 
@@ -140,11 +145,12 @@ export function openPlan({ onDone } = {}) {
     const days = [...new Set(picks.map(({ x }) => x.day))];
     const n = toBuyCount();
     const none = isSaved ? [] : emptySlots(st.plan.slots);
+    const freeLeft = daysBetween(todayKey(), lastDay(st.plan)).every((k) => getFreeDays().includes(k));
     page({
       dir, back: st.changed, title: isSaved ? "Tu plan" : "Prepárame la compra",
       body: `
         <h1 class="h1">${isSaved ? "Lo que vas a comer" : "¿Qué te parece?"}</h1>
-        <p class="lead">${days.length ? "Toca un plato para ver la receta. Si alguno no te apetece, cámbialo." : "No hemos encontrado platos para esas comidas. Prueba con otras o crea los tuyos en Recetas."}</p>
+        <p class="lead">${days.length ? "Toca un plato para ver la receta. Si alguno no te apetece, cámbialo." : freeLeft ? "Los días que quedan de este plan son libres." : "No hemos encontrado platos para esas comidas. Prueba con otras o crea los tuyos en Recetas."}</p>
         ${days.length && none.length ? `<div class="notice"><p>Aún no tenemos platos que te encajen para ${esc(joinWords(none.map((id) => slotLabel(id).toLowerCase())))}. Si creas los tuyos en Recetas, los tendremos en cuenta.</p></div>` : ""}
         ${days.map((day) => {
           const own = picks.filter(({ x }) => x.day === day);
@@ -215,7 +221,7 @@ export function openPlan({ onDone } = {}) {
     const t = e.target.closest("button");
     if (!t) return;
     const d = t.dataset;
-    if (d.days) { st.days = Number(d.days); return root.querySelectorAll("[data-days]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); }
+    if (d.days) { st.days = Number(d.days); return render(0); }
     if (d.slot) { st.slots.has(d.slot) ? st.slots.delete(d.slot) : st.slots.add(d.slot); return render(0); }
     if (d.start) { st.start = d.start; return render(0); }
     if (d.open) return openRecipe(d.open, { onDone: () => { if (root.isConnected) { render(0); onDone?.(); } } });

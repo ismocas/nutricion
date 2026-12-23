@@ -9,6 +9,7 @@ import { getProfile, getTargets } from "./profile.js";
 import { getDay, slotsFor, slotForNow, todayKey, shiftDay, SLOT_ORDER } from "./diary.js";
 import { buyKeys } from "./shopping.js";
 import { intolerancesIn } from "./intolerances.js";
+import { getFreeDays, isFree } from "./freedays.js";
 
 // ---------- Guardar ----------
 export const savePlan = (p) => (p ? storage.set("plan", p) : storage.remove("plan"));
@@ -18,8 +19,9 @@ export const lastDay = (p) => shiftDay(p.start, p.days - 1);
 export function getPlan() {
   const p = storage.get("plan");
   if (!p || lastDay(p) < todayKey()) return null;
-  // Un plato propio puede haberse borrado después, o haber cambiado las alergias del perfil
-  return { ...p, picks: p.picks.filter((x) => { const r = getRecipe(x.rid); return r && (r.mine || !myAllergensIn(r).length); }) };
+  // Un plato propio puede haberse borrado después, haber cambiado las alergias del perfil o ser ya un día libre
+  const free = getFreeDays();
+  return { ...p, picks: p.picks.filter((x) => { if (free.includes(x.day)) return false; const r = getRecipe(x.rid); return r && (r.mine || !myAllergensIn(r).length); }) };
 }
 
 export const isLogged = (x) => getDay(x.day).entries.some((e) => e.slot === x.slot && e.foodId === "r-" + x.rid);
@@ -38,8 +40,9 @@ export function dishesOf(picks) {
 // ---------- Huecos ----------
 export const mySlots = () => slotsFor(getProfile()?.meals);
 
-// Hoy solo cuentan las comidas que quedan por hacer
+// Hoy solo cuentan las comidas que quedan por hacer. En los días libres no se prepara nada
 function openSlots(day, slots) {
+  if (isFree(day)) return [];
   const own = SLOT_ORDER.filter((id) => slots.includes(id));
   if (day !== todayKey()) return own;
   const used = new Set(getDay(day).entries.map((e) => e.slot));
@@ -84,7 +87,7 @@ function rank(ctx, picks, day, slot, days) {
   return ctx.recipes.filter((x) => x.r.meals.includes(meal)).map((x) => {
     const { r } = x;
     const key = `${day} ${slot}`;
-    ctx.budgets[key] ??= ctx.targets ? suggestServings(r, slot, day).budget : null;
+    ctx.budgets[key] ??= ctx.targets ? suggestServings(r, slot, day)?.budget ?? null : null;
     const budget = ctx.budgets[key];
     const qty = budget == null ? 1 : servingsFor(r, budget);
 

@@ -11,6 +11,9 @@ import { openRecipe } from "./recipesheet.js";
 import { pushRecent } from "./quick.js";
 import { showToast } from "./toast.js";
 import { reminder, saveBackup, snoozeReminder } from "./backup.js";
+import { getFreeDays, isFree } from "./freedays.js";
+import { openFreeDays, changeFreeDays } from "./freesheet.js";
+import { icons } from "./icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const round10 = (n) => Math.round(n / 10) * 10;
@@ -50,19 +53,23 @@ const bar = (label, value, target, unit = "g", extra = "") => {
 
 // ---------- Balance semanal ----------
 function weekCard(key, target) {
-  const week = weekOf(key);
+  const freeDays = getFreeDays();
+  const week = weekOf(key).map((d) => ({ ...d, free: freeDays.includes(d.key) }));
   const today = todayKey();
-  const closed = week.filter((d) => d.kcal != null && d.key < today);
+  const nFree = week.filter((d) => d.free).length;
+  const closed = week.filter((d) => d.kcal != null && d.key < today && !d.free); // los libres no cuentan
   const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
   const MAX = 1.3;
 
   const bars = week.map((d, i) => {
     const h = d.kcal != null ? (Math.min(d.kcal / target, MAX) / MAX) * 100 : 0;
     const over = d.kcal != null && d.kcal > target * 1.05;
+    const mark = d.free ? `<span class="wk__free">${icons.free}</span>`
+      : d.kcal != null ? `<span class="wk__bar ${over ? "is-over" : ""}" style="height:${h}%"></span>` : '<span class="wk__dot"></span>';
     return `
       <button class="wk__day ${d.key === key ? "is-sel" : ""} ${d.isFuture ? "is-future" : ""}" data-action="goto-day" data-key="${d.key}" ${d.isFuture ? "disabled" : ""}
-              aria-label="${dayTitle(d.key)}${d.kcal != null ? `: ${fmt(Math.round(d.kcal))} kcal` : ""}">
-        <span class="wk__col">${d.kcal != null ? `<span class="wk__bar ${over ? "is-over" : ""}" style="height:${h}%"></span>` : '<span class="wk__dot"></span>'}</span>
+              aria-label="${dayTitle(d.key)}${d.free ? ": día libre" : d.kcal != null ? `: ${fmt(Math.round(d.kcal))} kcal` : ""}">
+        <span class="wk__col">${mark}</span>
         <span class="wk__lbl">${LETTERS[i]}</span>
       </button>`;
   }).join("");
@@ -70,14 +77,16 @@ function weekCard(key, target) {
   let avgHtml = "";
   let msg;
   if (!closed.length) {
-    msg = "Cuando cierres tu primer día de la semana verás aquí tu balance.";
+    msg = !week.some((d) => !d.free) ? "Semana libre: no hay nada que contar. Disfrútala."
+      : nFree && !week.some((d) => d.key >= today && !d.free) ? `${week[6].key < today ? "Esa" : "Esta"} semana no hay días con los que calcular la media.`
+      : "Cuando cierres tu primer día de la semana verás aquí tu balance.";
   } else {
     const sum = closed.reduce((a, d) => a + d.kcal, 0);
     const avg = sum / closed.length;
     const diff = avg - target;
     avgHtml = `<span class="wk__avg">Media <b>${fmt(round10(avg))}</b> kcal/día</span>`;
     const isCurrentWeek = week.some((d) => d.key === today);
-    const daysLeft = isCurrentWeek ? week.filter((d) => d.key >= today).length : 0;
+    const daysLeft = isCurrentWeek ? week.filter((d) => d.key >= today && !d.free).length : 0;
     if (Math.abs(diff) <= target * 0.05) {
       msg = "Vas en línea con tu objetivo esta semana.";
     } else if (diff > 0) {
@@ -85,6 +94,8 @@ function weekCard(key, target) {
       if (daysLeft > 0) {
         const perDay = round10(Math.min(excess / daysLeft, target * 0.1));
         msg = `De media vas ${fmt(round10(diff))} kcal/día por encima. Para equilibrar la semana bastaría con unas ${fmt(perDay)} kcal menos al día en los días que quedan, sin compensarlo de golpe.`;
+      } else if (isCurrentWeek) {
+        msg = `De media vas ${fmt(round10(diff))} kcal/día por encima. Sin problema: cada semana es una nueva oportunidad.`;
       } else {
         msg = `Esa semana quedaste de media ${fmt(round10(diff))} kcal/día por encima. Sin problema: cada semana es una nueva oportunidad.`;
       }
@@ -95,15 +106,21 @@ function weekCard(key, target) {
     }
   }
 
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const sub = !nFree ? "" : closed.length
+    ? `Media de ${plural(closed.length, "día", "días")} · ${plural(nFree, "libre", "libres")}`
+    : plural(nFree, "día libre", "días libres");
+
   return `
     <div class="card wk">
       <div class="wk__head"><h2 class="h2">Tu semana</h2>${avgHtml}</div>
+      ${sub ? `<p class="wk__sub">${sub}</p>` : ""}
       <div class="wk__chart">
         <span class="wk__target" style="bottom:${22 + 84 / MAX}px"></span>
         ${bars}
       </div>
       <p class="wk__msg">${msg}</p>
-      <p class="wk__note">Lo importante es tu media semanal: si un día te pasas, se compensa con los demás.</p>
+      ${nFree ? "" : '<p class="wk__note">Lo importante es tu media semanal: si un día te pasas, se compensa con los demás.</p>'}
     </div>`;
 }
 
@@ -120,6 +137,7 @@ export function renderToday() {
   const key = getViewingDay();
   const today = todayKey();
   const isToday = key === today;
+  const free = isFree(key);
   const day = getDay(key);
   const tot = totals(day.entries);
   const remaining = t.kcal - tot.kcal;
@@ -180,6 +198,17 @@ export function renderToday() {
     </div>
     ${isToday ? "" : '<button class="link" style="margin-top:4px" data-action="day-today">Volver a hoy</button>'}
 
+    ${free ? `
+    <div class="card card--glow free">
+      <span class="free__icon">${icons.free}</span>
+      <h2 class="free__title">Día libre</h2>
+      <p class="free__text">${isToday ? "Disfrútalo. Hoy no cuenta" : "Este día no cuenta"} en tu media semanal.</p>
+      ${day.entries.length ? `<p class="free__text">Lo que has apuntado se guarda: ${fmt(Math.round(tot.kcal))} kcal.</p>` : ""}
+      <div class="free__actions">
+        <button class="btn btn--ghost" data-action="free-edit">Ver días libres</button>
+        <button class="btn btn--text" data-action="free-remove">Quitar</button>
+      </div>
+    </div>` : `
     <div class="card card--glow sum ${over ? "is-over" : ""}">
       <div class="ring">
         <svg viewBox="0 0 168 168">
@@ -207,6 +236,7 @@ export function renderToday() {
         ${bar("Fibra", tot.fi, t.fiber, "g", "mbar--soft")}
       </div>
     </div>
+    <button class="link link--soft" data-action="free-edit">${isToday ? "¿Hoy es imposible contar?" : "¿No pudiste contar este día?"} <b>Día libre</b></button>`}
 
     ${remind ? `
     <div class="bk-remind">
@@ -231,6 +261,12 @@ export function handleTodayAction(action, el, rerender) {
     case "goto-day": setViewingDay(el.dataset.key); return rerender();
     case "backup-save": return saveBackup().then((ok) => ok && keep());
     case "backup-snooze": snoozeReminder(); return keep();
+    case "free-edit": return openFreeDays({ dayKey: key, onDone: keep });
+    case "free-remove": {
+      const { undo } = changeFreeDays(getFreeDays().filter((k) => k !== key));
+      keep();
+      return showToast("Este día vuelve a contar", { action: "Deshacer", onAction: () => { undo(); keep(); } });
+    }
     case "add": return openFoodSheet({ dayKey: key, slot: el.dataset.slot, onDone: keep });
     case "edit-entry": {
       // Una receta apuntada se abre como receta: cómo se hace, ingredientes y, abajo, cambiarla o eliminarla

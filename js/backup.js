@@ -79,8 +79,9 @@ export async function saveBackup() {
 }
 
 // ---------- Recuperar ----------
-const LISTS = ["recents", "favorites", "meals", "customFoods", "webFoods", "myDishes"];
+const LISTS = ["recents", "favorites", "meals", "customFoods", "webFoods", "myDishes", "freeDays"];
 const OBJECTS = ["profile", "targetsManual", "kitchen", "shopping", "plan", "colors"];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DIARY = /^diary:\d{4}-\d{2}-\d{2}$/;
 
 // Los identificadores se escriben tal cual en la página: no pueden llevar HTML
@@ -102,6 +103,7 @@ function parse(text) {
   const data = {};
   for (const [k, v] of Object.entries(file.data)) {
     const ok = k === "schemaVersion" ? Number.isInteger(v)
+      : k === "freeDays" ? Array.isArray(v) && v.every((x) => DATE.test(x))
       : LISTS.includes(k) ? Array.isArray(v)
       : OBJECTS.includes(k) ? isObj(v)
       : DIARY.test(k) ? isObj(v) && Array.isArray(v.entries) && v.entries.every((e) => isObj(e) && isObj(e.per100))

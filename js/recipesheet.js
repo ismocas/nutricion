@@ -7,6 +7,7 @@ import { availability, missingText, hasPantry, joinWords } from "./recommend.js"
 import { dishIcon } from "./icons.js";
 import { fmt, getProfile, getTargets } from "./profile.js";
 import { pluralize } from "./foods.js";
+import { isFree } from "./freedays.js";
 import { addEntry, updateEntry, removeEntry, getDay, totals, valuesOf, gramsOf, amountText, slotsFor, slotLabel, todayKey } from "./diary.js";
 import { pushRecent, forgetFood, isFavorite, toggleFavorite } from "./quick.js";
 import { getKitchen, applyCooked } from "./kitchen.js";
@@ -253,6 +254,7 @@ export function openRecipe(id, opts = {}) {
   function afterHtml() {
     const t = getTargets();
     if (!t || !canAdd()) return "";
+    if (isFree(st.day)) return "Es un día libre: se guarda, pero no cuenta en tu media";
     const others = getDay(st.day).entries.filter((e) => e.id !== entry?.id);
     const left = t.kcal - totals(others).kcal - cur().per.kcal * st.qty;
     if (!isToday) return left >= 0 ? `Ese día te quedarías ${kcalOf(left)} kcal por debajo de tu objetivo` : `Ese día quedarías ${kcalOf(-left)} kcal por encima`;

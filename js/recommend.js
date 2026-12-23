@@ -7,6 +7,7 @@ import { getPlan } from "./planner.js";
 import { intolerancesIn } from "./intolerances.js";
 import { getProfile, getTargets } from "./profile.js";
 import { getDay, totals, slotsFor, slotForNow, slotLabel, todayKey, shiftDay, SLOT_ORDER } from "./diary.js";
+import { isFree } from "./freedays.js";
 
 // ---------- Despensa ----------
 // Si la receta pide uno y tienes otro del mismo grupo, vale igual (mismos pasos y tiempos).
@@ -224,7 +225,7 @@ export function forToday() {
   return {
     title: isToday ? "Para ti hoy" : "Para ti mañana",
     sub: `Para ${SLOT_TEXT[slot] || slotLabel(slot).toLowerCase()}`,
-    picks: withPlan(picks.map((x) => ({ r: x.r, a: x.a, reason: reasonFor(x, pantryOn) })), day, slot),
+    picks: withPlan(picks.map((x) => ({ r: x.r, a: x.a, reason: isFree(day) && !x.a.soon.length && !x.inc.length && !(pantryOn && x.a.tier < 2) ? "Una idea para tu día libre" : reasonFor(x, pantryOn) })), day, slot),
   };
 }
 

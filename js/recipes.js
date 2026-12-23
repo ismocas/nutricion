@@ -11,6 +11,7 @@ import { getProfile, getTargets, fmt } from "./profile.js";
 import { fitFor, dietBans } from "./tastes.js";
 import { getDishes, getDish, isDishId, dishRecipe, allergensInFood } from "./mydishes.js";
 import { getDay, totals, slotsFor, slotForNow, todayKey, SLOT_ORDER } from "./diary.js";
+import { isFree } from "./freedays.js";
 
 export const MEALS = [
   { id: "desayuno", label: "Desayuno", plural: "Desayunos" },
@@ -321,10 +322,10 @@ const WEIGHT = { desayuno: 22, mediamanana: 10, comida: 33, merienda: 12, cena: 
 const MIN = 0.5, MAX = 2;
 
 // Reparte lo que queda del día entre esta franja y las que faltan por apuntar.
-// Devuelve null si aún no hay objetivos calculados.
+// Devuelve null si aún no hay objetivos calculados o si es un día libre.
 export function suggestServings(r, slot, dayKey = todayKey()) {
   const t = getTargets();
-  if (!t) return null;
+  if (!t || isFree(dayKey)) return null;
   const { entries } = getDay(dayKey);
   const left = t.kcal - totals(entries).kcal;
   const inSlot = totals(entries.filter((e) => e.slot === slot)).kcal;
