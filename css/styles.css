@@ -672,6 +672,22 @@ body.ob-open { overflow: hidden; }
 }
 .catbar::-webkit-scrollbar { display: none; }
 .catbar .chip { flex: none; height: 36px; font-size: 13px; }
+
+/* Filtrar */
+.chip--filter { display: inline-flex; align-items: center; gap: 7px; height: 36px; font-size: 13px; color: var(--copper-hi); border-color: var(--copper-lo); }
+.chip--filter svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+.chip--filter b { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--copper); color: var(--on-copper); font-size: 11.5px; font-weight: 700; }
+.chip:disabled { opacity: 0.32; }
+.f-active { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 8px 0 4px; }
+.f-tag { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px 0 12px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: 12.5px; }
+.f-tag svg { width: 14px; height: 14px; stroke: var(--text-3); fill: none; stroke-width: 2; stroke-linecap: round; }
+.f-clear { height: 32px; padding: 0 6px; font-size: 12.5px; color: var(--copper-hi); }
+.f-reset { min-width: 44px; height: 44px; font-size: 14px; color: var(--copper-hi); }
+.rec-filter { display: flex; gap: 8px; margin: 4px 0 2px; }
+.rec-filter .chip { height: 36px; font-size: 13px; }
+.rd__for { margin-top: 8px; font-size: 14.5px; color: var(--text-2); }
+.rd__for b { color: var(--text); font-weight: 600; }
+.rd__whole { margin-top: 14px; text-align: center; font-size: 13px; line-height: 1.45; color: var(--text-3); }
 .sheet__results { padding-top: 6px; }
 .sheet__hint { text-align: center; color: var(--text-3); padding: 40px 12px; line-height: 1.6; }
 .sheet__hint small { display: block; margin-top: 8px; font-size: 12.5px; }
@@ -912,7 +928,7 @@ input[type="date"] { color-scheme: var(--scheme); }
 .mini-step { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .mini-step button { width: 40px; height: 40px; font-size: 20px; color: var(--copper-hi); }
 .mini-step button:disabled { opacity: 0.3; }
-.mini-step span { min-width: 76px; text-align: center; font-size: 13.5px; }
+.mini-step span { min-width: 82px; text-align: center; font-size: 13.5px; }
 .ri-list, .rs-list { list-style: none; margin: 0; padding: 0; }
 .ri { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line-soft); font-size: 15px; }
 .ri:last-child { border-bottom: 0; }
