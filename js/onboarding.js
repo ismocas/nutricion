@@ -1,6 +1,6 @@
 // Cuestionario inicial + pantalla de resultados.
 // Se abre a pantalla completa por encima de la app.
-import { ageFrom, navyBodyFat, minHealthyWeight, isUnderweight, estimateWeight, needsRealWeight, LOSS_RATE, GAIN, KCAL_FLOOR, LABELS } from "./nutrition.js";
+import { ageFrom, navyBodyFat, minHealthyWeight, isUnderweight, estimateWeight, needsRealWeight, weekendOf, SAME, LOSS_RATE, GAIN, KCAL_FLOOR, LABELS } from "./nutrition.js";
 import { getProfile, saveProfile, getTargets, setManualTargets, clearManualTargets, fmt } from "./profile.js";
 import { SHOPS } from "./shops.js";
 import { restoreBackup } from "./backup.js";
@@ -244,8 +244,8 @@ const STEPS = [
   },
   {
     id: "job", block: "Actividad",
-    title: "¿Cómo es tu día a día?",
-    sub: "Sin contar el entrenamiento.",
+    title: "¿Cómo es tu día a día entre semana?",
+    sub: "De lunes a viernes, sin contar el entrenamiento.",
     valid: () => !!d.job,
     render: () => opts("job", [
       { value: "sentado", label: LABELS.job.sentado, desc: "Oficina, estudios, teletrabajo" },
@@ -255,11 +255,34 @@ const STEPS = [
     ]),
   },
   {
+    id: "jobWe", block: "Actividad",
+    title: "¿Y el fin de semana?",
+    sub: "Tu sábado y domingo normales, sin contar el entrenamiento.",
+    valid: () => !!d.jobWe,
+    render: () => opts("jobWe", [
+      { value: SAME, label: "Igual que entre semana", desc: LABELS.job[d.job] },
+      { value: "sentado", label: LABELS.job.sentado, desc: "Sofá, series, descanso" },
+      { value: "mixto", label: LABELS.job.mixto, desc: "Recados y planes tranquilos" },
+      { value: "depie", label: LABELS.job.depie, desc: "Todo el día fuera de casa" },
+      { value: "fisico", label: LABELS.job.fisico, desc: "Obras, campo, monte" },
+    ]),
+  },
+  {
     id: "steps", block: "Actividad",
-    title: "¿Cuántos pasos das al día?",
+    title: "¿Cuántos pasos das al día entre semana?",
     sub: "Una media aproximada. Tu móvil seguramente los cuenta.",
     valid: () => !!d.steps,
     render: () => opts("steps", Object.entries(LABELS.steps).map(([value, label]) => ({ value, label }))),
+  },
+  {
+    id: "stepsWe", block: "Actividad",
+    title: "¿Y cuántos pasos el fin de semana?",
+    sub: "Una media aproximada de cada día.",
+    valid: () => !!d.stepsWe,
+    render: () => opts("stepsWe", [
+      { value: SAME, label: "Igual que entre semana", desc: LABELS.steps[d.steps] },
+      ...Object.entries(LABELS.steps).map(([value, label]) => ({ value, label })),
+    ]),
   },
   {
     id: "trainDays", block: "Actividad",
@@ -431,6 +454,8 @@ function loadDraft() {
   const saved = getProfile();
   d = saved ? JSON.parse(JSON.stringify(saved)) : {};
   d.allergies ??= [];
+  // Perfiles de antes de separar el fin de semana: era igual todos los días
+  if (saved) { d.jobWe ??= SAME; d.stepsWe ??= SAME; }
   d.dislikes = Array.isArray(d.dislikes) ? d.dislikes : [];
   d.toInclude ??= [];
   d.shops = (d.shops || []).filter((id) => SHOPS.some((s) => s.id === id));
@@ -656,6 +681,8 @@ function renderResults(animate = false) {
   const warnings = c.warnings.length
     ? `<div class="notice">${c.warnings.map((w) => `<p>${w}</p>`).join("")}</div>` : "";
 
+  // Hasta 5 kcal es solo el redondeo, no un déficit ni un superávit
+  const hasAdjust = Math.abs(c.adjust) > 5;
   const bfNote = c.bf != null ? ` con ${fmt(c.bf)} % de grasa` : "";
   const refNote = c.refWeight < p.weight - 0.5
     ? ` de tu peso de referencia (${fmt(c.refWeight)} kg, ajustado por tu composición corporal)`
@@ -706,11 +733,11 @@ function renderResults(animate = false) {
           <h2 class="h2">De dónde sale</h2>
           <div class="calc">
             <div class="calc__row"><span>Metabolismo en reposo<small>${c.bmrFormula}${bfNote}</small></span><b>${fmt(c.bmr)}</b></div>
-            <div class="calc__row"><span>Actividad diaria<small>Tu día a día y tus pasos</small></span><b>${signed(c.daily + c.steps)}</b></div>
+            <div class="calc__row"><span>Actividad diaria<small>${weekendOf(p).job !== p.job || weekendOf(p).steps !== p.steps ? "Media entre semana y fin de semana" : "Tu día a día y tus pasos"}</small></span><b>${signed(c.daily + c.steps)}</b></div>
             ${c.training ? `<div class="calc__row"><span>Entrenamiento<small>Media diaria de la semana</small></span><b>${signed(c.training)}</b></div>` : ""}
             <div class="calc__row calc__row--total"><span>Gasto total</span><b>${fmt(c.tdee)}</b></div>
-            ${c.adjust ? `<div class="calc__row"><span>Ajuste por tu objetivo<small>${c.adjust < 0 ? "Déficit" : "Superávit"} para ${LABELS.goal[p.goal].toLowerCase()}</small></span><b>${signed(c.adjust)}</b></div>` : ""}
-            <div class="calc__row calc__row--total"><span>Tu objetivo</span><b class="copper">${fmt(c.kcal)} kcal</b></div>
+            ${hasAdjust ? `<div class="calc__row"><span>Ajuste por tu objetivo<small>${c.adjust < 0 ? "Déficit" : "Superávit"} para ${LABELS.goal[p.goal].toLowerCase()}</small></span><b>${signed(c.adjust)}</b></div>` : ""}
+            <div class="calc__row calc__row--total"><span>Tu objetivo${!hasAdjust && c.adjust ? "<small>Redondeado a la decena</small>" : ""}</span><b class="copper">${fmt(c.kcal)} kcal</b></div>
           </div>
           ${p.weightEst ? `<p class="muted calc__est">Calculado con un peso estimado de ${fmt(p.weight)} kg. Cuando te peses, ponlo en tu perfil y se ajustará todo.</p>` : ""}
           <hr class="divider">

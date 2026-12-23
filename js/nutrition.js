@@ -85,6 +85,15 @@ export function bodyFatOf(p) {
   return null;
 }
 
+// Fin de semana: lo suyo si es distinto; si no (o en perfiles anteriores), lo de entre semana
+export const SAME = "igual";
+export const weekendOf = (p) => ({
+  job: p.jobWe && p.jobWe !== SAME ? p.jobWe : p.job,
+  steps: p.stepsWe && p.stepsWe !== SAME ? p.stepsWe : p.steps,
+});
+// Media diaria de una semana: 5 días de un tipo y 2 del otro
+const weekMean = (weekday, weekend) => (weekday * 5 + weekend * 2) / 7;
+
 const round = (n, step = 1) => Math.round(n / step) * step;
 
 // Peso más bajo que se considera saludable para una altura (al medio kilo)
@@ -118,9 +127,12 @@ export function calculate(p) {
     : 10 * kg + 6.25 * h - 5 * age + (p.sex === "h" ? 5 : -161);
   const bmrFormula = lbm != null ? "Katch-McArdle" : "Mifflin-St Jeor";
 
-  // 2. Gasto diario
-  const daily = bmr * (JOB_FACTOR[p.job] ?? 1.2) - bmr;
-  const steps = Math.max(0, (STEPS_AVG[p.steps] ?? STEPS_BASELINE) - STEPS_BASELINE) * KCAL_PER_STEP_KG * kg;
+  // 2. Gasto diario (media de la semana)
+  const we = weekendOf(p);
+  const jobKcal = (job) => bmr * (JOB_FACTOR[job] ?? 1.2) - bmr;
+  const stepsKcal = (s) => Math.max(0, (STEPS_AVG[s] ?? STEPS_BASELINE) - STEPS_BASELINE) * KCAL_PER_STEP_KG * kg;
+  const daily = weekMean(jobKcal(p.job), jobKcal(we.job));
+  const steps = weekMean(stepsKcal(p.steps), stepsKcal(we.steps));
   let training = 0;
   if (p.trainDays > 0 && p.trainType && p.trainIntensity && p.trainMin) {
     const met = MET[p.trainType][p.trainIntensity];

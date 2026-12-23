@@ -1,7 +1,7 @@
 // Pantallas de la app.
 import { icons } from "./icons.js";
 import { getProfile, getTargets, fmt } from "./profile.js";
-import { LABELS } from "./nutrition.js";
+import { LABELS, weekendOf } from "./nutrition.js";
 import { renderToday, handleTodayAction } from "./today.js";
 import { shopLabel } from "./shops.js";
 import { renderCocina, handleCocinaAction } from "./cocina.js";
@@ -67,6 +67,7 @@ export const screens = {
         ${noProfile}`;
 
       const c = t.calc;
+      const we = weekendOf(p);
       let goal = LABELS.goal[p.goal];
       if (p.pace) goal += ` · ritmo ${LABELS.pace[p.pace].toLowerCase()}`;
       const training = p.trainDays > 0
@@ -105,7 +106,9 @@ export const screens = {
             ${row("% de grasa", c.bf != null ? `${fmt(c.bf)} %` : "—")}
             ${p.targetWeight ? row("Peso objetivo", `${fmt(p.targetWeight)} kg`) : ""}
             ${row("Día a día", LABELS.job[p.job])}
+            ${we.job !== p.job ? row("Fin de semana", LABELS.job[we.job]) : ""}
             ${row("Pasos", LABELS.steps[p.steps])}
+            ${we.steps !== p.steps ? row("Pasos en finde", LABELS.steps[we.steps]) : ""}
             ${row("Entreno", training)}
           </div>
         </div>
