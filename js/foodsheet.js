@@ -3,8 +3,10 @@
 //  - ficha de un alimento (cantidad, ración, franja, favorito)
 //  - añadir una comida guardada ajustando cada ingrediente
 //  - guardar una franja como comida
-import { searchFoods, isCloseMatch, CATEGORIES, pluralize, getFood, saveCustomFood, deleteCustomFood, norm } from "./foods.js";
+import { searchFoods, isCloseMatch, aliasFor, CATEGORIES, pluralize, getFood, saveCustomFood, deleteCustomFood, norm } from "./foods.js";
 import { getDishes } from "./mydishes.js";
+import { nameOnly, searchCatalog, namedItem } from "./kitchen.js";
+import { replaceItem } from "./shopping.js";
 import { addEntry, updateEntry, removeEntry, removeEntries, getDay, slotsFor, slotLabel, valuesOf, totals, amountText } from "./diary.js";
 import { getProfile, fmt } from "./profile.js";
 import { getRecents, pushRecent, lastUse, getFavorites, isFavorite, toggleFavorite, getMeals, getMeal, saveMeal, deleteMeal, foodFrom, forgetFood, refreshFoodRefs } from "./quick.js";
@@ -52,10 +54,11 @@ function close(changed) {
 }
 
 // Solo el formulario de alimento nuevo, encima de otra hoja (p. ej. al crear un plato)
-export function openCreateFood({ name = "", onSaved }) {
+// ownId: si viene de algo apuntado en Mi cocina solo con el nombre
+export function openCreateFood({ name = "", ownId, onSaved }) {
   s = { view: "search", query: name, onSaved };
   mount();
-  openForm(null);
+  openForm(null, { name, id: ownId });
 }
 
 export function openFoodSheet({ dayKey, slot, entryId, onDone }) {
@@ -147,7 +150,10 @@ const createRow = (label) => `
     <span>${label}</span>
   </button>`;
 
-const rowOf = (f) => foodRow(`data-food="${f.id}"`, f.name, per100Meta(f), tagFor(f));
+const rowOf = (f) => {
+  const alias = aliasFor(f, s.query); // "Avecrem": por qué sale esta pastilla de caldo
+  return foodRow(`data-food="${f.id}"`, f.name, (alias ? `${esc(alias)} · ` : "") + per100Meta(f), tagFor(f));
+};
 const sectionHead = (t) => `<p class="res-head">${t}</p>`;
 
 function resultsHtml() {
@@ -172,15 +178,17 @@ function resultsHtml() {
   const words = norm(q).split(/\s+/);
   const dishes = s.cat ? [] : getDishes().filter((d) => words.every((w) => norm(d.name).includes(w))).map((d) => getFood("r-" + d.id));
   const mine = [...dishes, ...found.filter((f) => f.custom)];
+  // Lo que apuntó en Mi cocina solo con el nombre: al elegirlo se le piden las calorías
+  const own = s.cat ? [] : nameOnly().filter((x) => words.every((w) => x._n.includes(w)));
   const basics = found.filter((f) => !f.custom);
   const prods = s.cat ? [] : searchProducts(q);
   const shopsChosen = myShops().length > 0;
 
   // Los básicos que mejor encajan van antes que los del súper; el resto, al final
-  const top = prods.length ? basics.filter((f) => isCloseMatch(f, q)).slice(0, 4) : [];
+  const top = prods.length ? basics.filter((f) => isCloseMatch(f, q)).slice(0, 6) : [];
   const rest = basics.filter((f) => !top.includes(f));
 
-  let html = mine.map(rowOf).join("");
+  let html = mine.map(rowOf).join("") + own.map((x) => foodRow(`data-own="${esc(x.id)}"`, x.name, "Está en tu cocina, sin calorías todavía", "Tuyo")).join("") + spiceHint(q, found);
   if (top.length) html += sectionHead("Alimentos básicos") + top.map(rowOf).join("");
   if (prods.length) html += (basics.length ? sectionHead("En tus supermercados") : "") + prods.map(rowOf).join("");
   else if (!s.cat && shopsChosen && !productsReady()) html += `<p class="sheet__hint">${productsWaitText()}</p>`;
@@ -188,6 +196,15 @@ function resultsHtml() {
   if (!html) html = `<p class="sheet__hint">No encontramos "${esc(q)}". Prueba con otra palabra más general, búscalo en internet o créalo tú.</p>`;
   if (!s.cat && !shopsChosen) html += `<button class="create-link" data-a="pick-shops">¿Quieres ver productos de tu súper? <b>Elegir supermercados</b></button>`;
   return html + tailHtml(q);
+}
+
+// Las especias no están entre los alimentos: se explica por qué
+function spiceHint(q, found) {
+  const x = !s.cat && searchCatalog(q).find((i) => i.id.startsWith("k-") && isCloseMatch(i, q));
+  // Con alimentos que encajan solo se dice si ha escrito justo esa especia ("sal") y ninguno se llama igual
+  const same = (f) => norm(f.name).split(" (")[0] === norm(q);
+  if (x && found.some((f) => isCloseMatch(f, q)) && (!same(x) || found.some(same))) return "";
+  return x ? `<p class="sheet__hint">${esc(x.name)}: no hace falta apuntarlo. En la cantidad que se usa apenas suma calorías.</p>` : "";
 }
 
 const tailHtml = (q) => `
@@ -484,11 +501,13 @@ const blank = (v) => String(v ?? "").trim() === "";
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const dec = (v) => (v == null || v === "" ? "" : String(v).replace(".", ","));
 
-function openForm(food) {
+// own: { name, id } si es algo de Mi cocina que aún no tenía calorías
+function openForm(food, own) {
+  s.ownId = own?.id || null;
   const F = food?.input
     ? { ...food.input, portions: (food.input.portions || []).map((p) => ({ ...p })) }
     : {
-        name: food ? food.name : cap(s.query.trim()), brand: food?.brand || "",
+        name: food ? food.name : cap(own?.name || s.query.trim()), brand: food?.brand || "",
         basis: food?.unit === "ml" ? "100ml" : "100g", pLabel: "", pGrams: "", pUnit: "g",
         kcal: dec(food?.per100.kcal), p: dec(food?.per100.p), c: dec(food?.per100.c),
         f: dec(food?.per100.f), fi: dec(food?.per100.fi || ""),
@@ -642,6 +661,8 @@ function saveForm() {
     per100, extra, unit, portions, input,
   });
   if (F.id) refreshFoodRefs(getFood(id));
+  // Si estaba en Mi cocina solo con el nombre, pasa a ser este alimento
+  else replaceItem(s.ownId || namedItem(F.name).id, id);
   showToast(F.id ? "Alimento actualizado" : "Alimento creado", { duration: 2000 });
   if (s.onSaved) { const { onSaved } = s; close(false); return onSaved(getFood(id)); }
   // Al crearlo, la unidad propia queda seleccionada por defecto
@@ -703,6 +724,7 @@ function onClick(e) {
 
   // Buscador
   if (d.food) return openDetail(foodFrom({ foodId: d.food }));
+  if (d.own) return openForm(null, nameOnly().find((x) => x.id === d.own));
   if (d.a === "create") return openForm(null);
   if (d.a === "edit-food") return openForm(getFood(s.food.id));
   if (d.a === "fix-product") {

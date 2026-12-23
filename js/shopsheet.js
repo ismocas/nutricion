@@ -32,7 +32,7 @@ export function openShopSheet({ onDone } = {}) {
       <button class="btn btn--primary btn--block" data-a="save">Guardar</button>
     </div>`;
 
-  const close = () => { root.remove(); document.body.classList.remove("ob-open"); };
+  const close = () => { root.remove(); if (!document.querySelector(".ob")) document.body.classList.remove("ob-open"); };
   const refresh = () => { root.querySelector('[data-a="save"]').disabled = !picked.length; };
 
   root.addEventListener("click", (e) => {

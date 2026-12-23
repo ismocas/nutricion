@@ -1,8 +1,12 @@
 // Hojas de Mi cocina: configuración guiada, añadir ingredientes y editar uno.
 import {
   TOOLS, STOVES, GROUPS, BASICS, COMMON, ingredient, searchCatalog, getKitchen,
-  finishSetup, setHave, updateItem, applyCooked, expText,
+  finishSetup, setHave, updateItem, applyCooked, expText, productItem, namedItem,
 } from "./kitchen.js";
+import { aliasFor, isCloseMatch, norm } from "./foods.js";
+import { myShops, productsReady, loadMyProducts, productsWaitText, searchProducts, getProduct, shopOf } from "./products.js";
+import { shopLabel } from "./shops.js";
+import { openShopSheet } from "./shopsheet.js";
 import { todayKey, shiftDay } from "./diary.js";
 import { showToast } from "./toast.js";
 
@@ -10,6 +14,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
 const ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
+const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></svg>';
 
 function mount(className = "") {
@@ -21,7 +26,7 @@ function mount(className = "") {
   document.body.classList.add("ob-open");
   return root;
 }
-function unmount(root) { root.remove(); document.body.classList.remove("ob-open"); }
+function unmount(root) { root.remove(); if (!document.querySelector(".ob")) document.body.classList.remove("ob-open"); }
 
 const top = (left, title) => `
   <div class="ob__top">${left}<p class="sheet__title">${title}</p><span class="ob__icon" style="visibility:hidden"></span></div>`;
@@ -118,18 +123,24 @@ export function openKitchenSetup({ onDone } = {}) {
 // Añadir ingredientes
 // =========================================================
 export function openAddIngredients({ onDone } = {}) {
-  const st = { query: "", group: null, changed: false };
+  const st = { query: "", group: null, changed: false, infos: {} };
   const root = mount();
   const have = () => getKitchen().pantry;
+  if (!productsReady()) loadMyProducts().then(() => { if (root.isConnected && st.query.trim()) refresh(); });
 
-  const row = (x, pantry) => {
+  const row = (x, pantry, tag = x.mine ? "Tuyo" : "", meta = aliasFor(x, st.query)) => {
     const on = !!pantry[x.id];
     return `
-      <button class="food ing" data-ing="${x.id}" aria-pressed="${on}">
-        <span class="food__text"><span class="food__name">${esc(x.name)}</span></span>
+      <button class="food ing" data-ing="${esc(x.id)}" aria-pressed="${on}">
+        <span class="food__text">
+          <span class="food__name">${esc(x.name)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</span>
+          ${meta ? `<span class="food__meta">${esc(meta)}</span>` : ""}
+        </span>
         <span class="ing__check" aria-hidden="true">${ICON_CHECK}</span>
       </button>`;
   };
+  const head = (t) => `<p class="res-head">${t}</p>`;
+  const NEAR = 8; // básicos que van por delante de los productos de súper
 
   const results = () => {
     const pantry = have();
@@ -139,12 +150,26 @@ export function openAddIngredients({ onDone } = {}) {
         + Object.values(COMMON).flat().map((id) => row(ingredient(id), pantry)).join("");
     }
     const list = searchCatalog(q, { group: st.group });
-    if (!list.length) {
-      return `<p class="sheet__hint">${st.group === "mios" && !q
-        ? "Aquí aparecerán los alimentos que crees tú desde el buscador de comidas."
-        : `No encontramos "${esc(q)}". Prueba con otra palabra.`}</p>`;
+    if (!q) {
+      return list.map((x) => row(x, pantry)).join("")
+        || '<p class="sheet__hint">Aquí aparecerán los alimentos que crees tú.</p>';
     }
-    return list.map((x) => row(x, pantry)).join("");
+    // Primero los básicos que mejor encajan, después los productos de tus súper y al final el resto
+    const prods = st.group ? [] : searchProducts(q, { limit: 20 });
+    const near = prods.length ? list.filter((x) => isCloseMatch(x, q)).slice(0, NEAR) : list;
+    const rest = list.filter((x) => !near.includes(x));
+    let html = near.map((x) => row(x, pantry)).join("");
+    if (prods.length) html += head("En tus supermercados") + prods.map((f) => row(f, pantry, shopOf(f) ? shopLabel(shopOf(f)) : "", f.brand)).join("");
+    else if (!st.group && myShops().length && !productsReady()) html += `<p class="sheet__hint">${productsWaitText()}</p>`;
+    if (rest.length) html += head("Más ingredientes") + rest.map((x) => row(x, pantry)).join("");
+    if (!html) html = `<p class="sheet__hint">No encontramos «${esc(q)}»${st.group ? " en este grupo" : ""}.</p>`;
+    if (!st.group && !myShops().length) html += '<button class="create-link" data-k="shops">¿Quieres ver productos de tu súper? <b>Elegir supermercados</b></button>';
+    if (list.some((x) => norm(x.name) === norm(q))) return html;
+    return html + `
+      <button class="create-row create-row--plain" data-k="create" style="margin-top:12px">
+        <span class="food__add" aria-hidden="true">${ICON_PLUS}</span>
+        <span>¿No lo encuentras? Añadir «${esc(q)}» solo con el nombre</span>
+      </button>`;
   };
 
   root.innerHTML = `
@@ -171,7 +196,13 @@ export function openAddIngredients({ onDone } = {}) {
     const d = t.dataset;
     if (d.ing) {
       const on = t.getAttribute("aria-pressed") !== "true";
-      setHave(d.ing, on);
+      // Los productos y lo apuntado solo con el nombre no están en la base: se guardan sus datos.
+      // Se recuerdan mientras la hoja está abierta, por si lo quita y lo vuelve a poner.
+      if (/^[np]-/.test(d.ing)) {
+        const { name, group, as } = getKitchen().own[d.ing] || {};
+        st.infos[d.ing] ??= name ? { name, group, ...(as && { as }) } : productItem(getProduct(d.ing));
+      }
+      setHave(d.ing, on, st.infos[d.ing]);
       st.changed = true;
       root.querySelectorAll(`[data-ing="${d.ing}"]`).forEach((b) => b.setAttribute("aria-pressed", String(on)));
       return;
@@ -182,6 +213,16 @@ export function openAddIngredients({ onDone } = {}) {
       refresh();
       t.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
       return;
+    }
+    if (d.k === "shops") return openShopSheet({ onDone: () => loadMyProducts().then(() => { if (root.isConnected) refresh(); }) });
+    if (d.k === "create") {
+      const { id, info } = namedItem(st.query);
+      st.infos[id] = info;
+      setHave(id, true, info);
+      st.changed = true;
+      refresh();
+      root.querySelector("[data-res]").scrollTop = 0;
+      return showToast(`${info.name}: añadido a tu cocina`, { duration: 2200 });
     }
     if (d.k === "close" || d.k === "done") return close();
   });

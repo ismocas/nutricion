@@ -2,7 +2,7 @@
 // Al contrario que las alergias, no ocultan nada: se avisa, y la app no las propone por su cuenta.
 // Se guardan en el perfil: intolerances: [etiqueta], noIntolerances: true si marcó "Nada".
 import { getProfile } from "./profile.js";
-import { norm } from "./foods.js";
+import { flagsOf, norm } from "./foods.js";
 import { allergensInFood } from "./mydishes.js";
 import { getRecipe } from "./recipes.js";
 
@@ -66,6 +66,9 @@ const NAMES_NOT = {
   Gluten: /\b(sin gluten|gluten free)\b|\b(fideos|noodles|tallarin(es)?|harina|pasta) de (arroz|maiz|garbanzos?|lentejas?|konjac|almendras?|coco)\b/,
 };
 
+// Letras de los avisos (ver flagsOf en foods.js)
+const FLAGS = { Lactosa: "L", Gluten: "G", Huevo: "H", "Frutos secos": "N", Marisco: "M", Soja: "S", Legumbres: "B", "Cebolla y ajo": "K", Picante: "R", "Café": "F" };
+
 // 0: no lleva · 1: puede llevar · 2: lleva
 function level(label, food) {
   const id = String(food.id);
@@ -74,6 +77,8 @@ function level(label, food) {
     if (NAMES_NOT[label]?.test(name)) return 0;
     return NAMES[label].test(name.replace(/\bsin [a-z]+( (ni|y|e) [a-z]+)*/g, " ")) ? 1 : 0;
   }
+  const flags = flagsOf(id), letter = FLAGS[label];
+  if (flags !== undefined) return flags.includes(letter) ? 2 : flags.includes(letter.toLowerCase()) ? 1 : 0;
   if (NOT[label]?.includes(id)) return 0;
   if (MAYBE[label]?.includes(id)) return 1;
   if (SURE[label]) return SURE[label].test(id) ? 2 : 0;

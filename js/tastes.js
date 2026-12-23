@@ -2,7 +2,7 @@
 // y cuáles llevan un alimento que el usuario quiere ir incluyendo.
 // Los ingredientes llegan ya con { id, name, cat } (los prepara recipes.js).
 import { REMOVABLE, KEY_INGS } from "./recipes-data.js";
-import { norm } from "./foods.js";
+import { flagsOf, norm } from "./foods.js";
 import { getProfile } from "./profile.js";
 
 // ---------- Reconocer un alimento escrito por el usuario ----------
@@ -17,17 +17,18 @@ const MEAT = ["Carnes y aves", "Embutidos"];
 const DAIRY = ["Lácteos", "Quesos"];
 const isFish = (i) => i.cat === "Pescados y mariscos";
 const SHELLFISH = /^(gambas|mejillones|calamares|pulpo|sepia)/;
+const isShellfish = (i) => SHELLFISH.test(i.id) || (isFish(i) && /M/.test(flagsOf(i.id) || ""));
 
 // Palabras que nombran un grupo entero y no un ingrediente
 const GROUPS = [
   ["verdura", (i) => i.cat === VEG && !NOT_VEG.test(i.id)],
   ["hortaliza", (i) => i.cat === VEG && !NOT_VEG.test(i.id)],
   ["fruta", (i) => i.cat === "Frutas" && i.id !== "limon"],
-  ["legumbre", (i) => /^(garbanzos|lentejas|alubias)/.test(i.id)],
+  ["legumbre", (i) => /^(garbanzos|lentejas|alubias|judiones|habas|habitas|frijoles|guisantes-secos)/.test(i.id)],
   ["pescado azul", (i) => /^(salmon|atun|sardinas|caballa|anchoas)/.test(i.id)],
   ["pescado blanco", (i) => /^(merluza|bacalao|dorada|lubina|lenguado|rape)/.test(i.id)],
-  ["pescado", (i) => isFish(i) && !SHELLFISH.test(i.id)],
-  ["marisco", (i) => SHELLFISH.test(i.id)],
+  ["pescado", (i) => isFish(i) && !isShellfish(i)],
+  ["marisco", isShellfish],
   ["carne", (i) => MEAT.includes(i.cat)],
   ["carne roja", (i) => /ternera|cordero/.test(i.id)],
   ["cerdo", (i) => /cerdo|jamon|chorizo|bacon|lomo-/.test(i.id)],
@@ -35,7 +36,7 @@ const GROUPS = [
   ["queso", (i) => i.cat === "Quesos" || i.id.startsWith("queso")],
   ["lacteo", (i) => DAIRY.includes(i.cat)],
   ["fruto seco", (i) => i.cat === "Frutos secos y semillas" && !i.id.startsWith("semillas")],
-  ["seta", (i) => i.id === "champinones"],
+  ["seta", (i) => /^(champinones|seta|portobello|shiitake|boletus|niscalos)/.test(i.id)],
   ["picante", (i) => /guindilla|picante/.test(i.id)],
 ];
 

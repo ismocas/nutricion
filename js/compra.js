@@ -3,6 +3,7 @@ import {
   getList, sections, addIngredient, addText, exactIngredient, toggleDone, setNote, removeKeys, finishShopping, shareText,
 } from "./shopping.js";
 import { searchCatalog } from "./kitchen.js";
+import { aliasFor } from "./foods.js";
 import { cleanName } from "./recipes.js";
 import { getPlan, lastDay } from "./planner.js";
 import { openPlan, dayLabel } from "./plansheet.js";
@@ -65,13 +66,13 @@ function suggestHtml() {
   if (!q) return "";
   const inList = new Set(getList().filter((x) => !x.done).map((x) => x.key));
   const found = searchCatalog(q).slice(0, 5);
-  const line = (attr, label, already) => `
+  const line = (attr, label, already, meta) => `
     <button class="food sl-sug__row" ${attr}>
-      <span class="food__text"><span class="food__name">${label}</span></span>
+      <span class="food__text"><span class="food__name">${label}</span>${meta ? `<span class="food__meta">${esc(meta)}</span>` : ""}</span>
       ${already ? '<span class="food__meta">Ya está</span>' : `<span class="food__add" aria-hidden="true">${ICON_PLUS}</span>`}
     </button>`;
   return `<div class="card sl-sug">
-    ${found.map((x) => line(`data-action="sl-add" data-id="${esc(x.id)}"`, esc(cleanName(x.id)), inList.has(x.id))).join("")}
+    ${found.map((x) => line(`data-action="sl-add" data-id="${esc(x.id)}"`, esc(cleanName(x.id)), inList.has(x.id), aliasFor(x, q))).join("")}
     ${exactIngredient(q) ? "" : line('data-action="sl-add-text"', `Añadir «${esc(q)}»`)}
   </div>`;
 }

@@ -2,10 +2,10 @@
 // También edita y duplica platos propios y parte de una receta de la app ("Hacer mi versión").
 import { MEALS } from "./recipes.js";
 import { saveDish, dishTotals } from "./mydishes.js";
-import { getFood, searchFoods, pluralize } from "./foods.js";
+import { getFood, searchFoods, aliasFor, pluralize } from "./foods.js";
 import { searchProducts, productsReady, loadMyProducts, shopOf } from "./products.js";
 import { shopLabel } from "./shops.js";
-import { searchCatalog } from "./kitchen.js";
+import { searchCatalog, ingredient, nameOnly } from "./kitchen.js";
 import { valuesOf } from "./diary.js";
 import { refreshFoodRefs } from "./quick.js";
 import { openCreateFood } from "./foodsheet.js";
@@ -156,32 +156,40 @@ export function openDishEditor({ draft, onSaved } = {}) {
       </span>
       <span class="food__add" aria-hidden="true">${ICON_PLUS}</span>
     </button>`;
-  const foodMeta = (f) => `${f.brand ? `${esc(f.brand)} · ` : ""}${fmt(f.per100.kcal)} kcal <em>por 100 ${f.unit}</em>`;
+  const also = (x) => { const a = aliasFor(x, st.query); return a ? `${esc(a)} · ` : ""; };
+  const foodMeta = (f) => `${also(f)}${f.brand ? `${esc(f.brand)} · ` : ""}${fmt(f.per100.kcal)} kcal <em>por 100 ${f.unit}</em>`;
   const head = (t) => `<p class="res-head">${t}</p>`;
 
   function resultsHtml() {
     const q = st.query.trim();
     if (!q) return '<p class="sheet__hint">Busca entre alimentos básicos, tus alimentos y los productos de tu súper.</p>';
     const foods = searchFoods(q);
-    const spices = searchCatalog(q, { group: "especias" }).filter((x) => x.id.startsWith("k-"));
+    // Si hay un alimento que se llama igual ("Mostaza"), basta con ese, que sí tiene calorías
+    const named = new Set(foods.map((f) => f.name.replace(/\s*\(.*?\)/g, "").toLowerCase()));
+    const spices = searchCatalog(q).filter((x) => x.id.startsWith("k-") && !named.has(x.name.toLowerCase()));
+    const own = searchCatalog(q).filter((x) => x.id.startsWith("n-"));
     const prods = searchProducts(q, { limit: 15 });
     const create = `
       <button class="create-row create-row--plain" data-k="create">
         <span class="food__add" aria-hidden="true">${ICON_PLUS}</span><span>¿No lo encuentras? Crear «${esc(q)}»</span>
       </button>`;
-    if (!foods.length && !spices.length && !prods.length) return `<p class="sheet__hint">No encontramos «${esc(q)}». Prueba con otra palabra o créalo tú.</p>${create}`;
-    return foods.map((f) => row(f, foodMeta(f), f.custom ? "Tuyo" : "")).join("")
-      + spices.map((x) => row(x, "Al gusto, sin calorías que contar")).join("")
+    if (!foods.length && !spices.length && !prods.length && !own.length) return `<p class="sheet__hint">No encontramos «${esc(q)}». Prueba con otra palabra o créalo tú.</p>${create}`;
+    return own.map((x) => row(x, "Está en tu cocina, sin calorías todavía", "Tuyo")).join("")
+      + foods.map((f) => row(f, foodMeta(f), f.custom ? "Tuyo" : "")).join("")
+      + spices.map((x) => row(x, `${also(x)}Al gusto, sin calorías que contar`)).join("")
       + (prods.length ? head("En tus supermercados") + prods.map((f) => row(f, foodMeta(f), shopOf(f) ? shopLabel(shopOf(f)) : "")).join("") : "")
       + create;
   }
   function refreshResults() { const b = $("[data-results]"); b.innerHTML = resultsHtml(); b.scrollTop = 0; }
 
   function pickFood(id) {
+    if (id.startsWith("n-")) {
+      return openCreateFood({ name: nameOnly().find((x) => x.id === id).name, ownId: id, onSaved: (food) => pickFood(food.id) });
+    }
     st.dirty = true;
     if (id.startsWith("k-")) {
       if (!d.items.some((i) => i.foodId === id)) {
-        d.items.push({ foodId: id, name: searchCatalog("", { group: "especias" }).find((x) => x.id === id).name, text: "al gusto" });
+        d.items.push({ foodId: id, name: ingredient(id).name, text: "al gusto" });
       }
       st.query = "";
       return go("ings", -1);

@@ -3,7 +3,7 @@
 // Cada ingrediente guarda una copia de sus valores, con la cantidad para el plato ENTERO:
 //   { foodId, name, per100, unit, qty, portion }  o  { foodId, name, text: "al gusto" } si no se pesa.
 import { storage } from "./storage.js";
-import { getFood, norm } from "./foods.js";
+import { getFood, flagsOf, norm } from "./foods.js";
 import { valuesOf, gramsOf } from "./diary.js";
 import { ALLERGENS } from "./recipes-data.js";
 
@@ -63,9 +63,14 @@ const BY_CAT = {
   "Frutos secos": (i) => i.cat === "Frutos secos y semillas" && !/^(semillas|cacahuetes|crema-de-cacahuete|coco)/.test(i.id),
   Pescado: (i) => i.cat === "Pescados y mariscos" && !SHELLFISH.includes(i.id),
 };
+// Letras de los avisos (ver flagsOf)
+const FLAGS = { Gluten: "G", Leche: "LQ", Huevo: "H", "Frutos secos": "N", Cacahuete: "C", Marisco: "M", Pescado: "P", Soja: "S", "Sésamo": "A" };
 // Alérgenos de un alimento básico: { id, cat }
-export const allergensInFood = (i) => Object.keys(ALLERGENS).filter((a) =>
-  ALLERGENS[a].includes(i.id) || MORE[a]?.includes(i.id) || BY_CAT[a]?.(i));
+export function allergensInFood(i) {
+  const flags = flagsOf(i.id)?.toUpperCase();
+  return Object.keys(ALLERGENS).filter((a) => (flags !== undefined ? [...FLAGS[a]].some((x) => flags.includes(x))
+    : ALLERGENS[a].includes(i.id) || MORE[a]?.includes(i.id) || BY_CAT[a]?.(i)));
+}
 const allergensOf = (ings) => {
   const found = new Set(ings.flatMap(allergensInFood));
   return Object.keys(ALLERGENS).filter((a) => found.has(a));

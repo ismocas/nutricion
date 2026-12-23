@@ -146,7 +146,7 @@ export const needText = (group) => group.split("|")
   .map((t, i) => (i ? TOOL_LABELS[t].toLowerCase() : TOOL_LABELS[t])).join(" o ");
 
 // ---------- Cantidades ----------
-export const cleanName = (id) => (getFood(id)?.name || ingredient(id)?.name || id).replace(/\s*\(.*?\)/g, "");
+export const cleanName = (id) => ((String(id).startsWith("p-") && ingredient(id)?.name) || getFood(id)?.name || ingredient(id)?.name || id).replace(/\s*\(.*?\)/g, "");
 
 const FRACTIONS = { 0.25: "¼", 0.5: "½", 0.75: "¾" };
 function countText(n) {

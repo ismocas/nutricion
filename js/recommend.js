@@ -11,50 +11,79 @@ import { getDay, totals, slotsFor, slotForNow, slotLabel, todayKey, shiftDay, SL
 // ---------- Despensa ----------
 // Si la receta pide uno y tienes otro del mismo grupo, vale igual (mismos pasos y tiempos).
 const SAME = [
-  ["leche-semidesnatada", "leche-entera", "leche-desnatada", "leche-sin-lactosa-semidesnatada"],
-  ["yogur-natural", "yogur-natural-desnatado", "yogur-griego"],
-  ["pan-integral", "pan-blanco-barra", "pan-de-molde-integral", "pan-de-molde-blanco", "pan-de-centeno"],
-  ["pasta-cruda", "pasta-integral-cruda", "pasta-cocida", "pasta-integral-cocida"],
+  ["leche-semidesnatada", "leche-entera", "leche-desnatada", "leche-sin-lactosa-semidesnatada", "leche-sin-lactosa-entera", "leche-sin-lactosa-desnatada"],
+  ["yogur-natural", "yogur-natural-desnatado", "yogur-griego", "yogur-griego-ligero", "yogur-natural-sin-lactosa", "bifidus-natural"],
+  ["pan-integral", "pan-blanco-barra", "pan-de-molde-integral", "pan-de-molde-blanco", "pan-de-centeno", "baguette", "chapata", "pan-de-pueblo", "pan-de-cereales", "pan-de-espelta", "pan-de-molde-con-semillas", "pan-de-molde-sin-corteza", "pan-sin-gluten", "pan-proteico"],
+  ["pan-de-hamburguesa", "pan-de-hamburguesa-brioche"],
+  ["tortilla-de-trigo-wrap", "tortilla-de-trigo-integral"],
+  ["pasta-cruda", "pasta-integral-cruda", "pasta-cocida", "pasta-integral-cocida", "pasta-al-huevo-cruda", "pasta-sin-gluten-cruda", "pasta-de-espelta-cruda"],
   // Versiones ya cocinadas (pueden estar en un plato propio, pero no en la despensa)
-  ["arroz-blanco-cocido", "arroz-blanco-crudo"], ["arroz-integral-cocido", "arroz-integral-crudo"],
-  ["cuscus-cocido", "cuscus-crudo"], ["quinoa-cocida", "quinoa-cruda"], ["patata-cocida", "patata"],
+  ["arroz-blanco-cocido", "arroz-blanco-crudo", "arroz-basmati-crudo", "arroz-jazmin-crudo", "arroz-vaporizado-crudo", "arroz-bomba-crudo"], ["arroz-integral-cocido", "arroz-integral-crudo"],
+  ["cuscus-cocido", "cuscus-crudo"], ["quinoa-cocida", "quinoa-cruda"], ["patata-cocida", "patata", "patata-asada"], ["boniato-asado", "boniato"], ["huevo-frito", "huevo"],
   ["clara-de-huevo", "huevo"], ["yema-de-huevo", "huevo"], ["pechuga-de-pollo-a-la-plancha", "pechuga-de-pollo"],
   ["atun-en-lata-al-natural-escurrido", "atun-en-lata-en-aceite-escurrido"],
-  ["queso-fresco-tipo-burgos", "queso-fresco-light"],
-  ["queso-parmesano", "queso-rallado"],
+  ["queso-fresco-tipo-burgos", "queso-fresco-light", "queso-fresco-de-cabra"],
+  ["queso-parmesano", "queso-rallado", "mozzarella-rallada", "grana-padano", "pecorino"],
+  ["mozzarella", "mozzarella-de-bufala"],
+  ["queso-crema-tipo-philadelphia", "queso-crema-light"],
   ["tomate-cherry", "tomate"],
-  ["pimiento-rojo", "pimiento-verde"],
-  ["lechuga", "mezcla-de-ensalada"],
+  ["tomate-triturado", "tomate-entero-pelado-lata", "tomate-rallado"],
+  ["tomate-frito", "tomate-frito-sin-azucar", "tomate-frito-casero"],
+  ["pimiento-rojo", "pimiento-verde", "pimiento-amarillo", "tricolor-de-pimientos-congelado"],
+  ["cebolla", "cebolla-morada", "cebolla-congelada-picada", "cebolleta", "chalota"],
+  ["ajo", "ajo-picado-congelado"],
+  ["espinacas", "espinacas-baby"],
+  ["brocoli", "brocoli-congelado"], ["coliflor", "coliflor-congelada"],
+  ["judias-verdes", "judias-verdes-congeladas", "judia-verde-plana"],
+  ["champinones", "champinones-en-lata", "portobello", "setas-variadas"],
+  ["garbanzos-cocidos", "garbanzos-de-bote-escurridos"], ["lentejas-cocidas", "lentejas-de-bote-escurridas"],
+  ["alubias-blancas-cocidas", "alubias-rojas-cocidas", "alubias-negras-cocidas", "alubias-de-bote-escurridas"],
+  ["lechuga", "mezcla-de-ensalada", "lechuga-romana", "lechuga-iceberg", "cogollos-de-lechuga"],
   ["rucula", "canonigos", "mezcla-de-ensalada"],
-  ["pechuga-de-pollo", "pechuga-de-pavo"],
-  ["nueces", "almendras", "avellanas", "anacardos", "mezcla-de-frutos-secos"],
-  ["aceite-de-oliva", "aceite-de-girasol"],
-  ["k-caldo-de-pollo", "k-caldo-de-verduras"],
+  ["pechuga-de-pollo", "pechuga-de-pavo", "solomillos-de-pollo"],
+  ["muslo-de-pollo-sin-piel", "contramuslo-de-pollo-sin-piel"],
+  ["carne-picada-de-ternera", "carne-picada-de-ternera-5-grasa", "carne-picada-de-ternera-20-grasa", "carne-picada-mixta-cerdo-y-ternera"],
+  ["merluza", "merluza-de-namibia", "pescadilla"], ["bacalao", "bacalao-desalado"],
+  ["gambas-y-langostinos", "gambas-peladas-congeladas", "gambon"],
+  ["nueces", "almendras", "avellanas", "anacardos", "mezcla-de-frutos-secos", "almendra-laminada", "nueces-pecanas", "nueces-de-macadamia"],
+  ["aceite-de-oliva", "aceite-de-oliva-virgen-extra", "aceite-de-girasol", "aceite-de-semillas"],
+  ["harina-de-trigo", "harina-de-reposteria", "harina-de-fuerza"],
+  ["azucar", "azucar-moreno"], ["cacao-puro-en-polvo", "cacao-en-polvo-desgrasado"],
+  ["salsa-de-soja", "salsa-de-soja-baja-en-sal"],
+  ["k-mostaza", "mostaza-salsa", "mostaza-de-dijon", "mostaza-a-la-antigua"],
+  ["k-caldo-de-pollo", "k-caldo-de-verduras", "caldo-de-pollo-brik", "caldo-de-verduras-brik", "caldo-de-carne-brik", "pastilla-de-caldo-de-pollo", "pastilla-de-caldo-de-verduras", "pastilla-de-caldo-de-carne"],
 ];
 
 // Sal, aceite y especias no cuentan como "te falta". Estos sí, aunque estén en ese grupo.
 const NOT_BASIC = new Set(["k-caldo-de-pollo", "k-caldo-de-verduras", "k-levadura-quimica", "k-mostaza"]);
-const isBasic = (id) => id === "aceite-de-oliva" || (id.startsWith("k-") && !NOT_BASIC.has(id));
+const isBasic = (id) => id.startsWith("aceite-de-oliva") || (id.startsWith("k-") && !NOT_BASIC.has(id));
 
 export const hasPantry = () => Object.keys(getKitchen().pantry).length > 0;
 
-const lower = (id) => (ingredient(id)?.name || id).replace(/\s*\(.*?\)/g, "").toLowerCase();
+const lower = (id) => {
+  const name = (ingredient(id)?.name || id).replace(/\s*\(.*?\)/g, "");
+  return id.startsWith("p-") ? name : name.toLowerCase(); // en los productos va la marca
+};
 
 // Estado de cada ingrediente de la receta:
 // have (lo tienes) · same (tienes uno equivalente) · expired · basic (básico sin apuntar) · missing
 export function availability(r) {
-  const { pantry } = getKitchen();
-  const fresh = (id) => pantry[id] && !(daysLeft(pantry[id].exp) < 0);
+  const { pantry, own } = getKitchen();
+  const usable = (id) => pantry[id] && !(daysLeft(pantry[id].exp) < 0);
+  // Los productos de súper que ha apuntado y equivalen a un básico: { [básico]: producto }
+  const products = {};
+  for (const [id, x] of Object.entries(own)) if (x.as && usable(id)) products[x.as] ??= id;
+  const fresh = (id) => (usable(id) ? id : products[id]);
   const items = {}, missing = [], basics = [], unsure = [], soon = [];
   for (const { id, name } of r.ings) {
     const group = SAME.find((g) => g.includes(id)) || [id];
-    const via = fresh(id) ? id : group.find(fresh);
+    const via = fresh(id) || group.map(fresh).find(Boolean);
     if (via) {
       items[id] = { state: via === id ? "have" : "same", via, viaName: lower(via) };
       const d = daysLeft(pantry[via].exp);
       if (d != null && d <= SOON_DAYS && !soon.some((s) => s.id === via)) soon.push({ id: via, name: lower(via), d, exp: pantry[via].exp });
-    } else if (id.startsWith("p-")) {
-      // Los productos de súper no se apuntan en la despensa: no sabemos si lo tiene
+    } else if (id.startsWith("p-") && !pantry[id]) {
+      // Puede tenerlo aunque no lo haya apuntado en su cocina: se le pide que lo compruebe
       items[id] = { state: "basic" };
       unsure.push(name.toLowerCase());
     } else if (isBasic(id)) {

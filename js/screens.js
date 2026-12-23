@@ -144,7 +144,7 @@ export const screens = {
           <p class="bk__note">El archivo no lleva contraseña e incluye tu peso y tus comidas: guárdalo en un sitio tuyo.</p>
         </div>
 
-        <p class="credits">Datos de productos de supermercado: <a href="https://es.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, bajo licencia ODbL. Los aporta la comunidad y pueden contener errores.</p>`;
+        <p class="credits">Datos de productos de supermercado: <a href="https://es.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, bajo licencia ODbL. Los aporta la comunidad y pueden contener errores. Parte de los alimentos básicos: <a href="https://ciqual.anses.fr" target="_blank" rel="noopener">tabla Ciqual 2020</a>, de ANSES, bajo licencia CC BY 4.0.</p>`;
     },
     onAction: (action, el, route) => {
       const keep = () => route({ keepScroll: true });

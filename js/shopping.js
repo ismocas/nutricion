@@ -8,7 +8,7 @@
 // key: id del ingrediente ("cebolla"), del producto ("p-…") o "x-papel-de-cocina" si es texto libre.
 import { storage } from "./storage.js";
 import { norm, getFood } from "./foods.js";
-import { GROUPS, getKitchen, setKitchen, ingredient, searchCatalog } from "./kitchen.js";
+import { GROUPS, getKitchen, setKitchen, ingredient, searchCatalog, groupLike } from "./kitchen.js";
 import { availability } from "./recommend.js";
 import { cleanName, useFor, buyAmount } from "./recipes.js";
 
@@ -31,8 +31,7 @@ function snapshot() {
 
 // ---------- Leer ----------
 function sectionOf(key, fallback) {
-  const g = ingredient(key)?.group;
-  return g && g !== "mios" ? g : fallback || "varios";
+  return [ingredient(key)?.group, fallback].find((g) => g && g !== "mios") || "varios";
 }
 
 export function getList() {
@@ -70,11 +69,7 @@ const HOME = /\b(papel|servilletas?|bolsas?|bayetas?|estropajos?|fregona|escoba|
 
 // Sección de un texto libre: por palabras del hogar o por parecerse a un ingrediente ("leche")
 function guessSection(text) {
-  const t = norm(text).trim();
-  if (HOME.test(t)) return "hogar";
-  const first = t.split(/\s+/)[0].replace(/e?s$/, "");
-  const like = first.length > 2 && searchCatalog(first).find((x) => norm(x.name).split(/[\s(]+/)[0].replace(/e?s$/, "") === first);
-  return like && like.group !== "mios" ? like.group : "varios";
+  return HOME.test(norm(text)) ? "hogar" : groupLike(text) || "varios";
 }
 
 export const exactIngredient = (text) => {
@@ -84,7 +79,7 @@ export const exactIngredient = (text) => {
 
 export function addIngredient(id) {
   const s = load();
-  s.items[id] = { uses: [], ...s.items[id], name: cleanName(id), manual: true, at: Date.now() };
+  s.items[id] = { uses: [], ...s.items[id], name: cleanName(id), group: ingredient(id)?.group, manual: true, at: Date.now() };
   save(s);
 }
 
@@ -105,13 +100,16 @@ const RAW = {
   "pasta-cocida": "pasta-cruda", "pasta-integral-cocida": "pasta-integral-cruda",
   "cuscus-cocido": "cuscus-crudo", "quinoa-cocida": "quinoa-cruda", "patata-cocida": "patata",
   "clara-de-huevo": "huevo", "yema-de-huevo": "huevo", "pechuga-de-pollo-a-la-plancha": "pechuga-de-pollo",
+  "huevo-frito": "huevo", "patata-asada": "patata", "boniato-asado": "boniato",
+  // Con otro nombre en la cocina
+  "caldo-de-pollo-brik": "k-caldo-de-pollo", "caldo-de-verduras-brik": "k-caldo-de-verduras", "mostaza-salsa": "k-mostaza",
 };
 
 // Lo que hay que comprar para una receta. Sal, aceite y especias no cuentan.
-// Los productos de súper sí: no se apuntan en la cocina y no sabemos si los tiene.
+// Los productos de súper sí, salvo que los tenga apuntados en su cocina.
 export function toBuy(r) {
   const { items } = availability(r);
-  return r.ings.filter((it) => ["missing", "expired"].includes(items[it.id].state) || it.id.startsWith("p-"));
+  return r.ings.filter((it) => ["missing", "expired"].includes(items[it.id].state) || (it.id.startsWith("p-") && items[it.id].state === "basic"));
 }
 
 export const buyKeys = (r) => [...new Set(toBuy(r).map((it) => RAW[it.id] || it.id))];
@@ -160,7 +158,7 @@ function putRecipe(s, r, servings, plan = false) {
     const inPlan = plan || !!old?.uses?.some((u) => u.rid === r.id && u.plan);
     s.items[key] = {
       name: ingredient(key) ? cleanName(key) : it.name,
-      group: GROUPS.find((g) => g.cats.includes(getFood(key)?.cat))?.id || "varios",
+      group: ingredient(key)?.group || GROUPS.find((g) => g.cats.includes(getFood(key)?.cat))?.id || groupLike(it.name) || "varios",
       uses: [...(old?.uses || []).filter((u) => u.rid !== r.id), { rid: r.id, name: r.name, n: servings, ...(inPlan && { plan: true }), ...use }],
       ...(old?.manual && { manual: true }),
       at,
@@ -210,15 +208,33 @@ export function finishShopping() {
   const s = load(), k = getKitchen(), at = Date.now();
   let stored = 0;
   const bought = getList().filter((x) => x.done);
-  for (const { key } of bought) {
+  for (const { key, name, section } of bought) {
     delete s.items[key]; delete s.done[key]; delete s.notes[key]; delete s.skip[key];
-    if (!ingredient(key)) continue;
+    if (!ingredient(key)) {
+      if (!/^[np]-/.test(key)) continue;
+      // Producto de súper: se guarda su nombre para poder enseñarlo en la despensa
+      k.own[key] = { name, group: GROUPS.some((g) => g.id === section) ? section : "mios" };
+    }
     k.pantry[key] = { status: "have", at }; // recién comprado: la caducidad anterior ya no vale
     delete k.out[key];
     stored++;
   }
   save(s); setKitchen(k);
   return { bought: bought.length, stored, undo };
+}
+
+// Lo que se apuntó solo con el nombre ya tiene calorías: pasa a ser ese alimento, en la cocina y en la lista
+export function replaceItem(from, to) {
+  if (from === to) return;
+  const s = load(), k = getKitchen();
+  let changed = false;
+  for (const box of [s.items, s.done, s.notes, s.skip, k.pantry, k.out]) {
+    if (!(from in box)) continue;
+    box[to] ??= box[from];
+    delete box[from];
+    changed = true;
+  }
+  if (changed) { save(s); setKitchen(k); }
 }
 
 // ---------- Compartir ----------
