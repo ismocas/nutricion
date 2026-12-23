@@ -9,6 +9,7 @@ import { openFoodSheet, openSaveMealSheet } from "./foodsheet.js";
 import { getRecipe } from "./recipes.js";
 import { openRecipe, logRecipe } from "./recipesheet.js";
 import { getPlan, todayPicks, openToday, daySummary } from "./planner.js";
+import { openCalendar } from "./calsheet.js";
 import { openPlan, dropToday, THE_SLOT, servings } from "./plansheet.js";
 import { joinWords } from "./recommend.js";
 import { dishIcon } from "./icons.js";
@@ -241,10 +242,11 @@ export function renderToday() {
       <button class="daynav__btn" data-action="day-prev" aria-label="Día anterior">
         <svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
       </button>
-      <div class="daynav__mid">
-        <p class="eyebrow">${dayEyebrow(key, p.name)}</p>
-        <h1 class="daynav__date">${dayTitle(key)}</h1>
-      </div>
+      <button class="daynav__mid" data-action="calendar" aria-label="${dayTitle(key)}. Abrir el calendario">
+        <span class="eyebrow">${dayEyebrow(key, p.name)}</span>
+        <span class="daynav__date" role="heading" aria-level="1">${dayTitle(key)}</span>
+        <span class="daynav__cal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M8.5 4v3.5M15.5 4v3.5"/></svg>Calendario</span>
+      </button>
       <button class="daynav__btn" data-action="day-next" aria-label="Día siguiente" ${isToday ? "disabled" : ""}>
         <svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
       </button>
@@ -322,8 +324,9 @@ export function handleTodayAction(action, el, rerender) {
       keep();
       return showToast("Este día vuelve a contar", { action: "Deshacer", onAction: () => { undo(); keep(); } });
     }
-    case "menu-new": return openPlan({ today: true, propose: openToday(), onDone: keep });
-    case "menu-open": return openPlan({ today: true, onDone: keep });
+    case "calendar": return openCalendar({ onDay: rerender, onDone: keep });
+    case "menu-new": return openPlan({ days: [todayKey()], propose: true, onDone: keep });
+    case "menu-open": return openPlan({ days: [todayKey()], onDone: keep });
     case "plan-open": {
       const x = todayPicks().find((v) => v.slot === el.dataset.slot);
       return x && openRecipe(x.rid, { slot: x.slot, qty: x.qty, onDone: keep });

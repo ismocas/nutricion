@@ -5,6 +5,7 @@ import { openOnboarding } from "./onboarding.js";
 import { setViewingDay, todayKey } from "./diary.js";
 import { loadMyProducts } from "./products.js";
 import { announceRestored } from "./backup.js";
+import { rollPlan } from "./planner.js";
 
 const $screen = document.getElementById("screen");
 const $title = document.getElementById("screen-title");
@@ -32,6 +33,7 @@ function route(opts) {
   const keepScroll = opts?.keepScroll === true;
   const current = currentId();
   const screen = screens[current];
+  rollPlan(); // si ha cambiado el día, pone la compra del plan al día
 
   $title.textContent = screen.title;
   $screen.innerHTML = screen.render();

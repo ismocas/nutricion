@@ -143,6 +143,19 @@ export function applyPlan(dishes) {
   return undo;
 }
 
+// Un día más cerca: entra lo de los platos nuevos (fresh) y sale lo de los que ya han pasado.
+// Lo demás no se toca, para que no vuelva lo que haya quitado a mano.
+export function rollList(dishes, fresh) {
+  const s = load(), still = new Set(dishes.map((d) => d.r.id));
+  for (const [key, it] of Object.entries(s.items)) {
+    if (!it.uses?.some((u) => u.plan && !still.has(u.rid))) continue;
+    it.uses = it.uses.filter((u) => !u.plan || still.has(u.rid));
+    if (!it.uses.length && !it.manual) delete s.items[key];
+  }
+  for (const d of dishes) if (fresh.has(d.r.id)) putRecipe(s, d.r, d.servings, true);
+  save(s);
+}
+
 function putRecipe(s, r, servings, plan = false) {
   const at = Date.now();
   const mine = {};

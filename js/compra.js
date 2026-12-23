@@ -5,7 +5,7 @@ import {
 import { searchCatalog } from "./kitchen.js";
 import { aliasFor } from "./foods.js";
 import { cleanName } from "./recipes.js";
-import { shopPlan, lastDay } from "./planner.js";
+import { shopPlan, lastDay, listedUntil } from "./planner.js";
 import { openPlan, dayLabel } from "./plansheet.js";
 import { icons } from "./icons.js";
 import { showToast } from "./toast.js";
@@ -100,7 +100,7 @@ function planHtml() {
       <span class="rc__icon">${icons.today}</span>
       <span class="rc__text">
         <span class="rc__name">${p ? "Tu plan" : "Prepárame la compra"}</span>
-        <span class="rc__meta">${p ? `${until} · ver platos y recetas` : "Dinos cuántos días y te proponemos los platos"}</span>
+        <span class="rc__meta">${p ? `${until} · ${lastDay(p) > listedUntil(p) ? "en la lista, lo de los próximos 7 días" : "ver platos y recetas"}` : "Dinos cuántos días y te proponemos los platos"}</span>
       </span>
       <span class="sl-plan__go" aria-hidden="true">›</span>
     </button>`;
