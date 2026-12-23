@@ -19,6 +19,8 @@ import { getRecipe, searchRecipes, kitchenReady, mealLabel, cardLines } from "./
 import { applyFilter, countActive, filterButton, activeHtml, removeFilter, openFilters } from "./filters.js";
 import { availability, missingText, hasPantry, joinWords, SLOT_MEAL } from "./recommend.js";
 import { openRecipe } from "./recipesheet.js";
+import { openEatOut } from "./outsheet.js";
+import { icons } from "./icons.js";
 import { openDishEditor } from "./dishsheet.js";
 import { openKitchenSetup } from "./kitchensheet.js";
 import { showToolsTab } from "./cocina.js";
@@ -90,7 +92,7 @@ export function openFoodSheet({ dayKey, slot, entryId, onDone }) {
 }
 
 export function openSaveMealSheet({ dayKey, slot, onDone }) {
-  const entries = getDay(dayKey).entries.filter((e) => e.slot === slot);
+  const entries = getDay(dayKey).entries.filter((e) => e.slot === slot && !e.out); // lo de fuera no se repite
   s = { dayKey, slot, view: "saveMeal", entries, mealName: "", onDone };
   mount();
   render(1);
@@ -189,6 +191,16 @@ function openRecipeFor(id, { direct = false, qty } = {}) {
   });
 }
 
+// Restaurante, cumpleaños…: calorías aproximadas sin buscar nada
+const eatOutRow = () => `
+  <button class="out-row" data-a="eat-out">
+    <span class="out-row__icon">${icons.out}</span>
+    <span class="out-row__text"><b>Comida fuera</b><small>Calorías aproximadas, sin buscar platos</small></span>
+    <span class="sl-plan__go" aria-hidden="true">›</span>
+  </button>`;
+const OUT_WORDS = ["fuera", "restaurante", "cumpleanos", "cumple", "boda", "banquete", "celebracion", "navidad", "nochebuena", "nochevieja", "comida fuera", "cena fuera"];
+const asksOut = (q) => q.length >= 4 && OUT_WORDS.some((w) => w.startsWith(q));
+
 const createRow = (label) => `
   <button class="create-row" data-a="create">
     <span class="food__add" aria-hidden="true">${ICON_PLUS}</span>
@@ -233,7 +245,7 @@ function resultsHtml() {
   const top = prods.length ? basics.filter((f) => isCloseMatch(f, q)).slice(0, 6) : [];
   const rest = basics.filter((f) => !top.includes(f));
 
-  let html = recipesFoundHtml(recs) + (recs.length && (mine.length || own.length) ? sectionHead("Tus alimentos") : "") + mine.map(rowOf).join("") + own.map((x) => foodRow(`data-own="${esc(x.id)}"`, x.name, "Está en tu cocina, sin calorías todavía", "Tuyo")).join("") + spiceHint(q, found);
+  let html = (!s.cat && asksOut(norm(q)) ? eatOutRow() : "") + recipesFoundHtml(recs) + (recs.length && (mine.length || own.length) ? sectionHead("Tus alimentos") : "") + mine.map(rowOf).join("") + own.map((x) => foodRow(`data-own="${esc(x.id)}"`, x.name, "Está en tu cocina, sin calorías todavía", "Tuyo")).join("") + spiceHint(q, found);
   if (top.length) html += sectionHead("Alimentos básicos") + top.map(rowOf).join("");
   if (prods.length) html += (basics.length ? sectionHead("En tus supermercados") : "") + prods.map(rowOf).join("");
   else if (!s.cat && shopsChosen && !productsReady()) html += `<p class="sheet__hint">${productsWaitText()}</p>`;
@@ -349,6 +361,7 @@ async function runWebSearch() {
 
 function tabsHtml() {
   const tabs = `
+    ${eatOutRow()}
     <div class="seg seg--4" role="tablist">
       ${TABS.map((t) => `<button class="seg__btn" role="tab" data-tab="${t.id}" aria-selected="${s.tab === t.id}">${t.label}</button>`).join("")}
     </div>`;
@@ -833,6 +846,10 @@ function onClick(e) {
   // Recetas
   if (d.recipe) return openRecipeFor(d.recipe);
   if (d.recipeAdd) return openRecipeFor(d.recipeAdd, { direct: true, qty: Number(d.rqty) || undefined });
+  if (d.a === "eat-out") {
+    const me = root, mine = s;
+    return openEatOut({ dayKey: s.dayKey, slot: s.slot, onDone: s.onDone, onAdded: () => { if (me.isConnected && s === mine) close(false); } });
+  }
   if (d.a === "more-recipes") { s.moreRecipes = true; return refreshResults(true); }
   if (d.a === "filter") return openFilters({ filter: s.filter || {}, list: recipesShown(), onApply: (f) => { s.filter = f; refreshResults(); } });
   if (d.a === "sweets") { const f = s.filter || {}; s.filter = { ...f, meal: onlySweets(f) ? [] : ["postre"] }; return refreshResults(); }

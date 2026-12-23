@@ -14,6 +14,8 @@ import { reminder, saveBackup, snoozeReminder } from "./backup.js";
 import { getFreeDays, isFree } from "./freedays.js";
 import { openFreeDays, changeFreeDays } from "./freesheet.js";
 import { icons } from "./icons.js";
+import { outText } from "./eatout.js";
+import { openEatOut } from "./outsheet.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const round10 = (n) => Math.round(n / 10) * 10;
@@ -39,7 +41,9 @@ function dayEyebrow(key, name) {
   return `Hace ${days} días`;
 }
 
-const amountText = (e) => esc(amountOf(e));
+const amountText = (e) => esc(e.out ? outText(e) : amountOf(e));
+const approx = (list) => (list.some((e) => e.out) ? "≈ " : ""); // lleva algo de «Comida fuera»
+const repeatable = (list, slot) => list.filter((e) => e.slot === slot && !e.out); // comer fuera no se repite de un día a otro
 
 const bar = (label, value, target, unit = "g", extra = "") => {
   const pct = target ? Math.min(value / target, 1) * 100 : 0;
@@ -150,7 +154,7 @@ export function renderToday() {
   const meals = slotsFor(p.meals, day.entries).map((slot) => {
     const items = day.entries.filter((e) => e.slot === slot.id);
     const kcal = totals(items).kcal;
-    const prev = items.length ? [] : prevEntries.filter((e) => e.slot === slot.id);
+    const prev = items.length ? [] : repeatable(prevEntries, slot.id);
     const repeat = prev.length ? `
       <button class="repeat" data-action="repeat" data-slot="${slot.id}">
         <span class="repeat__icon" aria-hidden="true">↻</span>
@@ -163,7 +167,7 @@ export function renderToday() {
       <section class="meal">
         <header class="meal__head">
           <h2>${slot.label}</h2>
-          ${items.length ? `<span>${fmt(Math.round(kcal))} kcal</span>` : ""}
+          ${items.length ? `<span>${approx(items)}${fmt(Math.round(kcal))} kcal</span>` : ""}
         </header>
         ${items.map((e) => `
           <button class="entry" data-action="edit-entry" data-id="${e.id}">
@@ -171,14 +175,14 @@ export function renderToday() {
               <span class="entry__name">${esc(e.name)}</span>
               <span class="entry__amt">${amountText(e)}${e.portion && !String(e.foodId).startsWith("r-") ?` · ${fmt(Math.round(gramsOf(e)))} ${e.unit || "g"}` : ""}${e.mods ? " · cantidades cambiadas" : ""}</span>
             </span>
-            <span class="entry__kcal">${fmt(Math.round(valuesOf(e).kcal))}</span>
+            <span class="entry__kcal">${approx([e])}${fmt(Math.round(valuesOf(e).kcal))}</span>
           </button>`).join("")}
         ${repeat}
         <div class="meal__foot">
           <button class="meal__add" data-action="add" data-slot="${slot.id}">
             <span aria-hidden="true">+</span> Añadir
           </button>
-          ${items.length >= 2 ? `<button class="meal__save" data-action="save-meal" data-slot="${slot.id}">Guardar como comida</button>` : ""}
+          ${items.filter((e) => !e.out).length >= 2 ? `<button class="meal__save" data-action="save-meal" data-slot="${slot.id}">Guardar como comida</button>` : ""}
         </div>
       </section>`;
   }).join("");
@@ -203,7 +207,7 @@ export function renderToday() {
       <span class="free__icon">${icons.free}</span>
       <h2 class="free__title">Día libre</h2>
       <p class="free__text">${isToday ? "Disfrútalo. Hoy no cuenta" : "Este día no cuenta"} en tu media semanal.</p>
-      ${day.entries.length ? `<p class="free__text">Lo que has apuntado se guarda: ${fmt(Math.round(tot.kcal))} kcal.</p>` : ""}
+      ${day.entries.length ? `<p class="free__text">Lo que has apuntado se guarda: ${approx(day.entries)}${fmt(Math.round(tot.kcal))} kcal.</p>` : ""}
       <div class="free__actions">
         <button class="btn btn--ghost" data-action="free-edit">Ver días libres</button>
         <button class="btn btn--text" data-action="free-remove">Quitar</button>
@@ -227,7 +231,7 @@ export function renderToday() {
           <div class="ring__unit">${over ? "kcal por encima" : "kcal restantes"}</div>
         </div>
       </div>
-      <p class="sum__line"><b>${fmt(Math.round(tot.kcal))}</b> de ${fmt(t.kcal)} kcal</p>
+      <p class="sum__line"><b>${approx(day.entries)}${fmt(Math.round(tot.kcal))}</b> de ${fmt(t.kcal)} kcal</p>
       ${over ? '<p class="sum__note">Un día por encima no pasa nada: lo que cuenta es tu media semanal.</p>' : ""}
       <div class="sum__bars">
         ${bar("Proteína", tot.p, t.protein)}
@@ -272,12 +276,13 @@ export function handleTodayAction(action, el, rerender) {
       // Una receta apuntada se abre como receta: cómo se hace, ingredientes y, abajo, cambiarla o eliminarla
       const e = getDay(key).entries.find((x) => x.id === el.dataset.id), id = String(e?.foodId);
       if (id.startsWith("r-") && getRecipe(id.slice(2))) return openRecipe(id.slice(2), { dayKey: key, entryId: e.id, onDone: keep });
+      if (e?.out) return openEatOut({ dayKey: key, entryId: e.id, onDone: keep });
       return openFoodSheet({ dayKey: key, entryId: el.dataset.id, onDone: keep });
     }
     case "save-meal": return openSaveMealSheet({ dayKey: key, slot: el.dataset.slot, onDone: keep });
     case "repeat": {
       const slot = el.dataset.slot;
-      const prev = getDay(shiftDay(key, -1)).entries.filter((e) => e.slot === slot);
+      const prev = repeatable(getDay(shiftDay(key, -1)).entries, slot);
       const ids = prev.map(({ id, at, ...rest }) => {
         pushRecent(rest);
         return addEntry(key, rest);

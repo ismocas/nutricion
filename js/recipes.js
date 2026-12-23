@@ -318,7 +318,7 @@ export function defaultSlot(r, dayKey = todayKey()) {
 }
 
 // Peso orientativo de cada franja dentro del día
-const WEIGHT = { desayuno: 22, mediamanana: 10, comida: 33, merienda: 12, cena: 28, recena: 8 };
+export const SLOT_WEIGHT = { desayuno: 22, mediamanana: 10, comida: 33, merienda: 12, cena: 28, recena: 8 };
 const MIN = 0.5, MAX = 2;
 
 // Reparte lo que queda del día entre esta franja y las que faltan por apuntar.
@@ -337,7 +337,7 @@ export function suggestServings(r, slot, dayKey = todayKey()) {
   const from = entries.length && dayKey === todayKey() ? SLOT_ORDER.indexOf(slotForNow(getProfile().meals)) : 0;
   const pending = slots.filter((id) => id !== slot && !used.has(id) && SLOT_ORDER.indexOf(id) >= from);
 
-  const share = WEIGHT[slot] / (WEIGHT[slot] + pending.reduce((a, id) => a + WEIGHT[id], 0));
+  const share = SLOT_WEIGHT[slot] / (SLOT_WEIGHT[slot] + pending.reduce((a, id) => a + SLOT_WEIGHT[id], 0));
   const budget = Math.max(0, (left + inSlot) * share - inSlot);
   return { qty: r.meals[0] === "postre" ? 1 : servingsFor(r, budget), left, budget, pending };
 }
