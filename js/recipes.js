@@ -48,7 +48,7 @@ function macros(ings, serves) {
   let weight = 0;
   for (const it of ings) {
     if (it.text) continue;
-    const v = getFood(it.id).per100;
+    const v = it.item?.per100 || getFood(it.id).per100;
     KEYS.forEach((k) => { total[k] += (v[k] * it.grams) / 100; });
     weight += it.grams;
   }
@@ -71,6 +71,33 @@ export function getRecipe(id) {
   if (isDishId(id)) { const d = getDish(id); return d && dishRecipe(d); }
   const r = allRecipes().find((x) => x.id === id);
   return r && personal(r);
+}
+
+// ---------- Cantidades cambiadas solo una vez ----------
+// Un plato propio puede llevar dos veces lo mismo: "huevo", "huevo#2"
+function withKeys(ings) {
+  const n = {};
+  return ings.map((it) => { n[it.id] = (n[it.id] || 0) + 1; return { ...it, key: n[it.id] > 1 ? `${it.id}#${n[it.id]}` : it.id }; });
+}
+
+// Lo que lleva 1 ración, en la medida en que se ve en la receta ("2 uds", "80 g")
+export const portionItems = (r) => withKeys(r.ings).filter((it) => !it.text && it.grams > 0).map((it) => {
+  const food = it.item || getFood(it.id);
+  const portion = it.item ? it.item.portion || null : it.home ? homePortion(food, it.grams) : null;
+  const grams = it.grams / r.serves;
+  return { id: it.key, name: it.name, per100: food.per100, unit: food.unit || "g", portion, qty: Math.round((portion ? grams / portion.grams : grams) * 100) / 100 };
+});
+
+// mods: { [ingrediente]: gramos por ración } (0 = no lo lleva). Se guarda con lo apuntado, no en la receta.
+export function withMods(r, mods) {
+  if (!mods || !Object.keys(mods).length) return r;
+  const ings = withKeys(r.ings).flatMap((it) => {
+    if (it.text || !(it.key in mods)) return [it];
+    const k = (mods[it.key] * r.serves) / it.grams;
+    return k > 0 ? [{ ...it, grams: it.grams * k, ...(it.item && { item: { ...it.item, qty: it.item.qty * k } }) }] : [];
+  });
+  if (!ings.some((it) => !it.text)) return r;
+  return { ...r, ings, ...macros(ings, r.serves), changed: true };
 }
 
 // Receta como "alimento", para apuntarla en el diario por raciones

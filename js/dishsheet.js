@@ -35,7 +35,7 @@ export function openDishEditor({ draft, onSaved } = {}) {
     items: (draft?.items || []).map((i) => ({ ...i })),
   };
   const st = { view: "basics", query: "", pick: null, dirty: false, askClose: false };
-  const verb = d.id ? "Editar plato" : draft ? "Mi versión" : "Crear mi plato";
+  const verb = d.id ? "Editar plato" : draft?.items?.length ? "Mi versión" : "Crear mi plato";
 
   const root = document.createElement("div");
   root.className = "ob sheet";

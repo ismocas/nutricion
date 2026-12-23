@@ -71,7 +71,7 @@ export function saveMeal(name, entries) {
   const meal = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     name,
-    items: entries.map((e) => ({ ...snapshot(e), qty: e.qty, portion: e.portion || null })),
+    items: entries.map((e) => ({ ...snapshot(e), qty: e.qty, portion: e.portion || null, ...(e.mods && { mods: e.mods }) })),
   };
   storage.set("meals", [meal, ...getMeals()]);
   return meal;

@@ -1,11 +1,11 @@
 // Hoja a pantalla completa para apuntar comida:
-//  - buscar (con pestañas Recientes · Favoritos · Mis comidas)
+//  - buscar (con pestañas Recetas · Recientes · Favoritos · Mis comidas)
 //  - ficha de un alimento (cantidad, ración, franja, favorito)
 //  - añadir una comida guardada ajustando cada ingrediente
 //  - guardar una franja como comida
 import { searchFoods, isCloseMatch, aliasFor, CATEGORIES, pluralize, getFood, saveCustomFood, deleteCustomFood, norm } from "./foods.js";
 import { getDishes } from "./mydishes.js";
-import { nameOnly, searchCatalog, namedItem } from "./kitchen.js";
+import { nameOnly, searchCatalog, namedItem, getKitchen } from "./kitchen.js";
 import { replaceItem } from "./shopping.js";
 import { addEntry, updateEntry, removeEntry, removeEntries, getDay, slotsFor, slotLabel, valuesOf, totals, amountText } from "./diary.js";
 import { getProfile, fmt } from "./profile.js";
@@ -14,7 +14,13 @@ import { showToast } from "./toast.js";
 import { myShops, productsReady, loadMyProducts, productsWaitText, searchProducts, shopOf, searchOnline, rememberWebFood } from "./products.js";
 import { shopLabel } from "./shops.js";
 import { openShopSheet } from "./shopsheet.js";
-import { intolerancesInFood, intoleranceText, feelsBad, hasIntolerances } from "./intolerances.js";
+import { intolerancesIn, intolerancesInFood, intoleranceText, feelsBad, hasIntolerances } from "./intolerances.js";
+import { getRecipe, searchRecipes, kitchenReady, mealLabel } from "./recipes.js";
+import { availability, missingText, hasPantry, joinWords, SLOT_MEAL } from "./recommend.js";
+import { openRecipe } from "./recipesheet.js";
+import { openDishEditor } from "./dishsheet.js";
+import { openKitchenSetup } from "./kitchensheet.js";
+import { showToolsTab } from "./cocina.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; };
@@ -28,6 +34,7 @@ const ICON_STAR = '<svg viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4 4 .
 const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></svg>';
 
 const TABS = [
+  { id: "recipes", label: "Recetas" },
   { id: "recent", label: "Recientes" },
   { id: "fav", label: "Favoritos" },
   { id: "meals", label: "Mis comidas" },
@@ -48,21 +55,24 @@ function mount() {
 }
 
 function close(changed) {
+  const { prev, onDone } = s;
   root.remove();
   if (!document.querySelector(".ob")) document.body.classList.remove("ob-open");
-  if (changed) s.onDone?.();
+  // Si debajo había otra hoja de comida (al crear un alimento para un plato), se sigue con ella
+  if (prev?.root?.isConnected) ({ root, s } = prev);
+  if (changed) onDone?.();
 }
 
 // Solo el formulario de alimento nuevo, encima de otra hoja (p. ej. al crear un plato)
 // ownId: si viene de algo apuntado en Mi cocina solo con el nombre
 export function openCreateFood({ name = "", ownId, onSaved }) {
-  s = { view: "search", query: name, onSaved };
+  s = { view: "search", query: name, onSaved, prev: { root, s } };
   mount();
   openForm(null, { name, id: ownId });
 }
 
 export function openFoodSheet({ dayKey, slot, entryId, onDone }) {
-  s = { dayKey, slot, view: "search", tab: "recent", query: "", cat: null, shop: null, web: null, food: null, qty: 0, portionIdx: -1, editing: null, confirmDelete: false, onDone };
+  s = { dayKey, slot, view: "search", tab: "recipes", query: "", cat: null, shop: null, web: null, food: null, qty: 0, portionIdx: -1, editing: null, confirmDelete: false, onDone };
   // Los catálogos de tus súper se cargan en segundo plano (la primera vez tardan un poco)
   if (!productsReady()) loadMyProducts().then(() => { if (root?.isConnected && s.view === "search" && s.query.trim()) refreshResults(); });
 
@@ -102,7 +112,7 @@ function renderSearch(dir) {
     <div class="sheet__search ${dir < 0 ? "in-left" : ""}">
       <label class="search">
         ${ICON_SEARCH}
-        <input data-search type="search" placeholder="Busca un alimento" value="${esc(s.query)}" autocomplete="off" enterkeyhint="search">
+        <input data-search type="search" placeholder="Busca una receta o un alimento" value="${esc(s.query)}" autocomplete="off" enterkeyhint="search">
       </label>
       <div class="catbar">
         <button class="chip" data-cat="" aria-pressed="${!s.cat && !s.shop}">Todos</button>
@@ -144,6 +154,41 @@ const per100Meta = (f) => {
   return `${f.brand ? `${esc(f.brand)} · ` : ""}${fmt(v.kcal)} kcal · P ${fmt(v.p)} · C ${fmt(v.c)} · G ${fmt(v.f)} <em>por 100 ${f.unit || "g"}</em>`;
 };
 
+// Fila de una receta: al tocarla se abre (cómo se hace, ingredientes); con + se va directo a las raciones
+const recipeRow = (id, name, meta, { tag = "", qty = "", notes = [] } = {}) => `
+  <div class="food food--rec">
+    <button class="food__open" data-recipe="${esc(id)}">
+      <span class="food__text">
+        <span class="food__name">${esc(name)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</span>
+        <span class="food__meta">${meta}</span>
+        ${notes.filter(Boolean).map((n) => `<span class="rc__note">${esc(n)}</span>`).join("")}
+      </span>
+    </button>
+    <button class="food__plus" data-recipe-add="${esc(id)}" data-rqty="${qty}" aria-label="Añadir ${esc(name)}"><span class="food__add" aria-hidden="true">${ICON_PLUS}</span></button>
+  </div>`;
+
+function recipeCard(r, a) {
+  const meta = [r.min ? `${r.min} min` : "", `${fmt(Math.round(r.per.kcal))} kcal`, `${fmt(Math.round(r.per.p))} g prot.`].filter(Boolean).join(" · ")
+    + (a?.tier ? `<br>${esc(missingText(a))}` : "");
+  return recipeRow(r.id, r.name, meta, {
+    tag: r.mine ? "Tuyo" : "",
+    notes: [intoleranceText(intolerancesIn(r)), r.without.length ? `Hazla sin ${joinWords(r.without)}` : ""],
+  });
+}
+
+// Id de la receta de algo apuntado, si aún existe
+const recipeIdOf = (foodId) => (String(foodId).startsWith("r-") && getRecipe(foodId.slice(2)) ? foodId.slice(2) : null);
+
+// La receta se abre encima; al añadirla se cierran las dos
+function openRecipeFor(id, { direct = false, qty } = {}) {
+  const me = root, mine = s;
+  openRecipe(id, {
+    dayKey: s.dayKey, slot: s.slot, direct, qty,
+    onAdded: () => { if (me.isConnected && s === mine) close(false); },
+    onDone: () => { mine.onDone?.(); if (me.isConnected && s === mine && s.view === "search") refreshResults(true); },
+  });
+}
+
 const createRow = (label) => `
   <button class="create-row" data-a="create">
     <span class="food__add" aria-hidden="true">${ICON_PLUS}</span>
@@ -174,10 +219,10 @@ function resultsHtml() {
   if (!q) return searchFoods("", { cat: s.cat }).map(rowOf).join("");
 
   const found = searchFoods(q, { cat: s.cat });
-  // Primero lo tuyo: platos caseros (solo por su nombre) y alimentos propios
+  // Primero las recetas (solo por su nombre) y después lo tuyo
   const words = norm(q).split(/\s+/);
-  const dishes = s.cat ? [] : getDishes().filter((d) => words.every((w) => norm(d.name).includes(w))).map((d) => getFood("r-" + d.id));
-  const mine = [...dishes, ...found.filter((f) => f.custom)];
+  const recs = s.cat ? [] : recipesNamed(words);
+  const mine = found.filter((f) => f.custom);
   // Lo que apuntó en Mi cocina solo con el nombre: al elegirlo se le piden las calorías
   const own = s.cat ? [] : nameOnly().filter((x) => words.every((w) => x._n.includes(w)));
   const basics = found.filter((f) => !f.custom);
@@ -188,14 +233,62 @@ function resultsHtml() {
   const top = prods.length ? basics.filter((f) => isCloseMatch(f, q)).slice(0, 6) : [];
   const rest = basics.filter((f) => !top.includes(f));
 
-  let html = mine.map(rowOf).join("") + own.map((x) => foodRow(`data-own="${esc(x.id)}"`, x.name, "Está en tu cocina, sin calorías todavía", "Tuyo")).join("") + spiceHint(q, found);
+  let html = recipesFoundHtml(recs) + (recs.length && (mine.length || own.length) ? sectionHead("Tus alimentos") : "") + mine.map(rowOf).join("") + own.map((x) => foodRow(`data-own="${esc(x.id)}"`, x.name, "Está en tu cocina, sin calorías todavía", "Tuyo")).join("") + spiceHint(q, found);
   if (top.length) html += sectionHead("Alimentos básicos") + top.map(rowOf).join("");
   if (prods.length) html += (basics.length ? sectionHead("En tus supermercados") : "") + prods.map(rowOf).join("");
   else if (!s.cat && shopsChosen && !productsReady()) html += `<p class="sheet__hint">${productsWaitText()}</p>`;
-  if (rest.length) html += (prods.length ? sectionHead(top.length ? "Más alimentos básicos" : "Alimentos básicos") : "") + rest.map(rowOf).join("");
+  if (rest.length) html += (prods.length || recs.length ? sectionHead(top.length ? "Más alimentos básicos" : "Alimentos básicos") : "") + rest.map(rowOf).join("");
   if (!html) html = `<p class="sheet__hint">No encontramos "${esc(q)}". Prueba con otra palabra más general, búscalo en internet o créalo tú.</p>`;
   if (!s.cat && !shopsChosen) html += `<button class="create-link" data-a="pick-shops">¿Quieres ver productos de tu súper? <b>Elegir supermercados</b></button>`;
   return html + tailHtml(q);
+}
+
+// ----- Recetas -----
+// Las que se pueden enseñar: hasta configurar los utensilios, solo los platos propios
+const recipesShown = (filter = {}) => (kitchenReady() ? searchRecipes(filter) : getDishes().map((d) => getRecipe(d.id)).filter((r) => !filter.meal || r.meals.includes(filter.meal)));
+
+// Al buscar "arroz" solo salen las que lo llevan en el nombre, no todas las que lo usan
+function recipesNamed(words) {
+  return recipesShown().filter((r) => {
+    const n = norm(r.name).split(/[^a-z0-9ñ]+/);
+    return words.every((w) => n.some((x) => x.startsWith(w)));
+  });
+}
+const RECIPES_MAX = 3;
+function recipesFoundHtml(list) {
+  if (!list.length) return "";
+  const all = s.moreRecipes || list.length <= RECIPES_MAX + 1;
+  return sectionHead("Recetas") + (all ? list : list.slice(0, RECIPES_MAX)).map((r) => recipeCard(r)).join("")
+    + (all ? "" : `<button class="create-link" data-a="more-recipes"><b>Ver las ${list.length} recetas</b></button>`);
+}
+
+// Pestaña Recetas: las que encajan en esta comida, primero tus platos y lo que puede hacer ya
+function recipesTabHtml() {
+  const ready = kitchenReady();
+  const meal = SLOT_MEAL[s.slot];
+  const list = recipesShown(s.allMeals ? {} : { meal });
+  const mine = list.filter((r) => r.mine), app = list.filter((r) => !r.mine);
+  const pantryOn = hasPantry();
+  let html = list.length ? `<p class="rec-tip">Toca una receta para ver cómo se hace, o <b>+</b> para añadirla directamente.</p>` : "";
+  if (mine.length) html += sectionHead("Tus platos") + mine.map((r) => recipeCard(r)).join("");
+  if (ready && pantryOn) {
+    const rows = app.map((r) => ({ r, a: availability(r) }));
+    html += ["Puedes hacerlas ya", "Te faltan 1 o 2 cosas", "Te faltan más cosas"].map((title, i) => {
+      const own = rows.filter((x) => x.a.tier === i).sort((x, y) => x.a.missing.length - y.a.missing.length);
+      return own.length ? sectionHead(title) + own.map((x) => recipeCard(x.r, x.a)).join("") : "";
+    }).join("");
+  } else if (app.length) html += (mine.length ? sectionHead("Recetas de la app") : "") + app.map((r) => recipeCard(r)).join("");
+  const create = createRow("¿No está tu plato? Crear mi plato").replace('data-a="create"', 'data-a="create-dish"');
+  if (!ready) {
+    const setup = getKitchen().setupDone;
+    return `${html}<div class="card rec-gate">
+      <p>${setup ? "Marca tus utensilios" : "Configura tu cocina"} y verás aquí las recetas de la app que puedes hacer en casa.</p>
+      <button class="btn btn--ghost btn--block" data-a="${setup ? "tools" : "setup"}">${setup ? "Elegir utensilios" : "Configurar mi cocina"}</button>
+    </div>${create}`;
+  }
+  if (!list.length) html += `<p class="sheet__hint">No hay recetas ${s.allMeals ? "que puedas hacer" : "para esta comida"}.</p>`;
+  const more = s.allMeals ? `Ver solo las de ${mealLabel(meal).toLowerCase()}` : "Ver también las de otras comidas";
+  return `${html}<button class="create-link" data-a="all-meals"><b>${more}</b></button>${create}`;
 }
 
 // Las especias no están entre los alimentos: se explica por qué
@@ -247,21 +340,27 @@ async function runWebSearch() {
 
 function tabsHtml() {
   const tabs = `
-    <div class="seg" role="tablist">
+    <div class="seg seg--4" role="tablist">
       ${TABS.map((t) => `<button class="seg__btn" role="tab" data-tab="${t.id}" aria-selected="${s.tab === t.id}">${t.label}</button>`).join("")}
     </div>`;
 
+  if (s.tab === "recipes") return tabs + recipesTabHtml();
   let body = "";
   if (s.tab === "recent") {
     const list = getRecents();
     body = list.length
-      ? list.map((r, i) => foodRow(`data-recent="${i}"`, r.name,
-          `Última vez: ${esc(amountText(r))} · ${fmt(Math.round(valuesOf(r).kcal))} kcal`, tagFor(r.foodId))).join("")
+      ? list.map((r, i) => {
+          const meta = `Última vez: ${esc(amountText(r))} · ${fmt(Math.round(valuesOf(r).kcal))} kcal`, rec = recipeIdOf(r.foodId);
+          return rec ? recipeRow(rec, r.name, meta, { tag: tagFor(r.foodId), qty: r.qty }) : foodRow(`data-recent="${i}"`, r.name, meta, tagFor(r.foodId));
+        }).join("")
       : '<p class="sheet__hint">Aquí aparecerán los alimentos que vayas apuntando.</p>';
   } else if (s.tab === "fav") {
     const list = getFavorites();
     body = list.length
-      ? list.map((f) => foodRow(`data-fav="${f.foodId}"`, f.name, per100Meta(f), tagFor(f.foodId))).join("")
+      ? list.map((f) => {
+          const rec = recipeIdOf(f.foodId);
+          return rec ? recipeRow(rec, f.name, per100Meta(f), { tag: tagFor(f.foodId) }) : foodRow(`data-fav="${f.foodId}"`, f.name, per100Meta(f), tagFor(f.foodId));
+        }).join("")
       : `<p class="sheet__hint">Toca la estrella en la ficha de un alimento para tenerlo siempre a mano.</p>`;
   } else {
     const list = getMeals();
@@ -275,10 +374,10 @@ function tabsHtml() {
   return tabs + body + `<button class="create-link" data-a="create">¿No encuentras algo? <b>Crear alimento</b></button>`;
 }
 
-function refreshResults() {
-  const box = root.querySelector("[data-results]");
+function refreshResults(keepScroll) {
+  const box = root.querySelector("[data-results]"), y = box.scrollTop;
   box.innerHTML = resultsHtml();
-  box.scrollTop = 0;
+  box.scrollTop = keepScroll === true ? y : 0;
 }
 
 // ----- Ficha de alimento -----
@@ -679,7 +778,7 @@ function onInput(e) {
     if (t.dataset.fpGrams !== undefined) s.form.portions[Number(t.dataset.fpGrams)].grams = t.value;
     return refreshForm();
   }
-  if (t.matches("[data-search]")) { s.query = t.value; s.web = null; return refreshResults(); }
+  if (t.matches("[data-search]")) { s.query = t.value; s.web = null; s.moreRecipes = false; return refreshResults(); }
   if (t.matches("[data-qty]")) { s.qty = Math.max(0, num(t.value)); return refreshDetail(); }
   if (t.dataset.miQty !== undefined) {
     s.mealItems[Number(t.dataset.miQty)].qty = Math.max(0, num(t.value));
@@ -721,6 +820,18 @@ function onClick(e) {
     }
     return;
   }
+
+  // Recetas
+  if (d.recipe) return openRecipeFor(d.recipe);
+  if (d.recipeAdd) return openRecipeFor(d.recipeAdd, { direct: true, qty: Number(d.rqty) || undefined });
+  if (d.a === "more-recipes") { s.moreRecipes = true; return refreshResults(true); }
+  if (d.a === "all-meals") { s.allMeals = !s.allMeals; return refreshResults(); }
+  if (d.a === "create-dish") {
+    const mine = s;
+    return openDishEditor({ draft: { name: "", meals: [SLOT_MEAL[s.slot]], items: [] }, onSaved: (id) => { mine.onDone?.(); refreshResults(); openRecipeFor(id, { direct: true }); } });
+  }
+  if (d.a === "setup") return openKitchenSetup({ onDone: () => { if (root.isConnected) refreshResults(); } });
+  if (d.a === "tools") { close(false); showToolsTab(); location.hash = "#/cocina"; return; }
 
   // Buscador
   if (d.food) return openDetail(foodFrom({ foodId: d.food }));
@@ -861,7 +972,7 @@ function addMeal() {
   const ids = items.map((it) => {
     const entry = { foodId: it.foodId, name: it.name, per100: it.per100, unit: it.unit, qty: it.qty, portion: it.portion, slot: s.slot };
     pushRecent(entry);
-    return addEntry(s.dayKey, entry);
+    return addEntry(s.dayKey, { ...entry, mods: it.mods });
   });
   const { dayKey, onDone, slot } = s;
   close(true);

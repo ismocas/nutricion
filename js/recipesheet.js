@@ -2,12 +2,13 @@
 import { openDishEditor } from "./dishsheet.js";
 import { getDish, deleteDish } from "./mydishes.js";
 import { storage } from "./storage.js";
-import { getRecipe, recipeFood, asDraft, myAllergensIn, amountFor, cleanName, needText, stepsFor, mealLabel, defaultSlot, suggestServings } from "./recipes.js";
+import { getRecipe, recipeFood, asDraft, myAllergensIn, amountFor, cleanName, needText, stepsFor, mealLabel, defaultSlot, suggestServings, portionItems, withMods } from "./recipes.js";
 import { availability, missingText, hasPantry, joinWords } from "./recommend.js";
 import { dishIcon } from "./icons.js";
 import { fmt, getProfile, getTargets } from "./profile.js";
-import { addEntry, removeEntry, getDay, totals, slotsFor, slotLabel, todayKey } from "./diary.js";
-import { pushRecent, forgetFood } from "./quick.js";
+import { pluralize } from "./foods.js";
+import { addEntry, updateEntry, removeEntry, getDay, totals, valuesOf, gramsOf, amountText, slotsFor, slotLabel, todayKey } from "./diary.js";
+import { pushRecent, forgetFood, isFavorite, toggleFavorite } from "./quick.js";
 import { getKitchen, applyCooked } from "./kitchen.js";
 import { toBuy, addRecipe, inListFor } from "./shopping.js";
 import { showToast } from "./toast.js";
@@ -18,13 +19,23 @@ const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return N
 const ICON_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg>';
-const servingsWord =(n) => (n > 1 ? "raciones" : "ración");
+const ICON_STAR = '<svg viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4 4 .9 5.6L12 16.6l-5 2.7.9-5.6-4-4 5.6-.8z"/></svg>';
+const fmtQ = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+const servingsWord = (n) => (n > 1 ? "raciones" : "ración");
 const kcalOf = (n) => fmt(Math.round(n));
 
-export function openRecipe(id, { onDone } = {}) {
-  const r = getRecipe(id);
-  if (!r) return;
-  const st = { view: "detail", cook: 1, askDelete: false, slot: null, qty: 1, touched: false, marks: {}, entryId: null, day: null };
+// dayKey y slot: a qué comida se va a añadir (si no, a la que toque hoy)
+// direct: va directamente a elegir las raciones · qty: raciones de partida
+// entryId: viene de algo ya apuntado en ese día; se enseña tal como se hizo y se puede cambiar o borrar
+// onAdded: se ha añadido (para cerrar la hoja desde la que se abrió)
+export function openRecipe(id, opts = {}) {
+  const { onDone, onAdded, dayKey = todayKey(), slot, direct, qty, entryId } = opts;
+  const base = getRecipe(id);
+  if (!base) return;
+  const entry = entryId ? getDay(dayKey).entries.find((e) => e.id === entryId) : null;
+  const r = withMods(base, entry?.mods);
+  const st = { view: "detail", cook: 1, askDelete: false, slot: null, qty: 1, touched: false, marks: {}, entryId: null, day: dayKey, started: false, direct: !!direct, items: null, showItems: false };
+  const isToday = dayKey === todayKey();
 
   const root = document.createElement("div");
   root.className = "ob sheet";
@@ -33,16 +44,20 @@ export function openRecipe(id, { onDone } = {}) {
   document.body.appendChild(root);
   document.body.classList.add("ob-open");
 
-  const top = (icon, act, label, title) => `
-    <div class="ob__top"><button class="ob__icon" data-k="${act}" aria-label="${label}">${icon}</button><p class="sheet__title">${title}</p><span class="ob__icon" style="visibility:hidden"></span></div>`;
+  const top = (icon, act, label, title, right = '<span class="ob__icon" style="visibility:hidden"></span>') => `
+    <div class="ob__top"><button class="ob__icon" data-k="${act}" aria-label="${label}">${icon}</button><p class="sheet__title">${title}</p>${right}</div>`;
+  const starHtml = () => {
+    const on = isFavorite("r-" + r.id);
+    return `<button class="ob__icon star ${on ? "is-on" : ""}" data-k="fav" aria-pressed="${on}" aria-label="${on ? "Quitar de favoritos" : "Añadir a favoritos"}">${ICON_STAR}</button>`;
+  };
 
-  const nutri = (n) => `
-    <div class="nutri__kcal"><span>${kcalOf(r.per.kcal * n)}</span> kcal</div>
+  const nutri = (n, per = r.per) => `
+    <div class="nutri__kcal"><span>${kcalOf(per.kcal * n)}</span> kcal</div>
     <div class="nutri__grid">
-      <div><b>${fmt(Math.round(r.per.p * n))} g</b><small>Proteína</small></div>
-      <div><b>${fmt(Math.round(r.per.c * n))} g</b><small>Carbohidratos</small></div>
-      <div><b>${fmt(Math.round(r.per.f * n))} g</b><small>Grasas</small></div>
-      <div><b>${fmt(Math.round(r.per.fi * n))} g</b><small>Fibra</small></div>
+      <div><b>${fmt(Math.round(per.p * n))} g</b><small>Proteína</small></div>
+      <div><b>${fmt(Math.round(per.c * n))} g</b><small>Carbohidratos</small></div>
+      <div><b>${fmt(Math.round(per.f * n))} g</b><small>Grasas</small></div>
+      <div><b>${fmt(Math.round(per.fi * n))} g</b><small>Fibra</small></div>
     </div>`;
 
   // ---------- Ficha ----------
@@ -93,7 +108,11 @@ export function openRecipe(id, { onDone } = {}) {
     ? `<div class="notice"><p><b>${esc(intoleranceText(bad))}.</b> Nos dijiste que ${feelsBad(bad)}. Está en: ${esc(joinWords(badNames))}.</p></div>` : "";
 
   // Editor encima de la ficha: si se cancela, se vuelve aquí; si se guarda, se abre el resultado
-  const editor = (draft) => openDishEditor({ draft, onSaved: (newId) => { close(); onDone?.(); openRecipe(newId, { onDone }); } });
+  const editor = (draft) => openDishEditor({ draft, onSaved: (newId) => {
+    close();
+    onDone?.();
+    openRecipe(newId, { ...opts, direct: false, qty: undefined, entryId: newId === r.id ? entryId : undefined });
+  } });
 
   function removeDish(btn) {
     if (!st.askDelete) { st.askDelete = true; btn.textContent = "Toca otra vez para borrar"; return; }
@@ -125,7 +144,7 @@ export function openRecipe(id, { onDone } = {}) {
 
   function renderDetail(dir) {
     root.innerHTML = `
-      ${top(ICON_CLOSE, "close", "Cerrar", "Receta")}
+      ${top(ICON_CLOSE, "close", "Cerrar", "Receta", starHtml())}
       <div class="ob__body">
         <div class="ob__step ${dir < 0 ? "in-left" : "in-right"}">
           <div class="rd__icon">${dishIcon(r.icon)}</div>
@@ -137,6 +156,7 @@ export function openRecipe(id, { onDone } = {}) {
             : `<button data-k="version">Hacer mi versión</button>`}</div>
           ${mineAllergens.length ? `<div class="notice"><p><b>Ojo:</b> lleva o puede llevar ${esc(joinWords(mineAllergens).toLowerCase())}, y lo tienes marcado en tus alergias.</p></div>` : ""}
           ${badHtml}
+          ${r.changed ? '<div class="notice"><p>Aquí la ves como la apuntaste, con las cantidades que cambiaste esa vez.</p></div>' : ""}
           ${r.rest ? `<p class="muted" style="margin-top:4px">${esc(r.rest)}</p>` : ""}
 
           ${r.without.length ? `<div class="notice"><p><b>Hazla sin ${esc(joinWords(r.without))}.</b> Ya no cuenta en los ingredientes ni en las calorías. Cuando aparezca en los pasos, sáltatelo.</p></div>` : ""}
@@ -168,23 +188,47 @@ export function openRecipe(id, { onDone } = {}) {
           <p class="disclaimer">${r.allergens.length ? `Contiene: ${esc(r.allergens.join(", ").toLowerCase())}. ` : ""}Valores aproximados, calculados con ${r.mine ? "las cantidades que has puesto" : "los ingredientes en crudo"}. ${r.unchecked ? "No podemos comprobar los alérgenos de los productos de súper ni de los alimentos que has creado. " : ""}Si tienes alergias, revisa siempre las etiquetas.</p>
         </div>
       </div>
-      <div class="ob__foot"><button class="btn btn--primary btn--block" data-k="to-add">Añadir a mi día</button></div>`;
+      <div class="ob__foot">${entry
+        ? `<p class="rd__logged">${slotLabel(entry.slot)}: ${amountText(entry)} · ${kcalOf(valuesOf(entry).kcal)} kcal</p>
+           <button class="btn btn--ghost btn--block" data-k="to-add">Cambiar o eliminar</button>`
+        : `<button class="btn btn--primary btn--block" data-k="to-add">Añadir a ${slot ? slotLabel(slot).toLowerCase() : "mi día"}</button>`}</div>`;
   }
 
   // ---------- Añadir a mi día ----------
-  const suggestion = () => suggestServings(r, st.slot, st.day);
+  // Lo que ha cambiado esta vez: { [ingrediente]: gramos por ración } o null
+  const itemGrams = (it) => (it.include ? gramsOf(it) : 0);
+  function mods() {
+    const out = {};
+    for (const it of st.items || []) if (!it.include || it.qty !== it.qty0) out[it.id] = itemGrams(it);
+    return Object.keys(out).length ? out : null;
+  }
+  const cur = () => withMods(base, mods());
+  const canAdd = () => st.qty > 0 && (!st.items || st.items.some((it) => itemGrams(it) > 0));
+  const loadItems = (saved) => {
+    st.items = portionItems(base).map((it) => {
+      const g = saved?.[it.id];
+      const qty = g > 0 ? Math.round((it.portion ? g / it.portion.grams : g) * 100) / 100 : it.qty;
+      return { ...it, qty0: it.qty, qty, include: g !== 0 };
+    });
+  };
 
-  function startAdd() {
-    st.day = todayKey();
-    st.slot = defaultSlot(r, st.day);
-    st.touched = false;
-    st.qty = suggestion()?.qty ?? 1;
+  const suggestion = () => (isToday ? suggestServings(cur(), st.slot, st.day) : null); // en días pasados se parte de 1
+
+  // Si vuelve de mirar la receta, se conserva lo que ya había puesto
+  function startAdd(dir = 1) {
+    if (!st.started) {
+      st.started = true;
+      st.slot = entry?.slot || slot || defaultSlot(r, st.day);
+      st.touched = !!(entry || qty);
+      st.qty = entry?.qty || qty || (suggestion()?.qty ?? 1);
+      if (entry?.mods) { loadItems(entry.mods); st.showItems = true; }
+    }
     st.view = "add";
-    renderAdd(1);
+    renderAdd(dir);
   }
 
   function hintHtml() {
-    const s = suggestion();
+    const s = !entry && suggestion();
     if (!s) return "";
     const amount = s.qty === 0.5 ? "media ración" : `${fmt(s.qty)} ${servingsWord(s.qty)}`;
     if (s.left <= 0) {
@@ -197,19 +241,47 @@ export function openRecipe(id, { onDone } = {}) {
 
   function afterHtml() {
     const t = getTargets();
-    if (!t || !(st.qty > 0)) return "";
-    const left = t.kcal - totals(getDay(st.day).entries).kcal - r.per.kcal * st.qty;
+    if (!t || !canAdd()) return "";
+    const others = getDay(st.day).entries.filter((e) => e.id !== entry?.id);
+    const left = t.kcal - totals(others).kcal - cur().per.kcal * st.qty;
+    if (!isToday) return left >= 0 ? `Ese día te quedarías ${kcalOf(left)} kcal por debajo de tu objetivo` : `Ese día quedarías ${kcalOf(-left)} kcal por encima`;
     return left >= 0 ? `Después te quedarán ${kcalOf(left)} kcal para hoy` : `Hoy quedarías ${kcalOf(-left)} kcal por encima`;
   }
+
+  // ----- Cambiar cantidades, solo por esta vez -----
+  const itemUnit = (it) => (it.portion ? pluralize(it.portion.label, it.qty) : it.unit);
+  const itemKcal = (it) => `${kcalOf(it.include ? valuesOf(it).kcal : 0)} kcal`;
+  function itemsHtml() {
+    if (!st.showItems) return '<button class="btn btn--ghost btn--block" style="margin-top:16px" data-k="items">Cambiar cantidades</button>';
+    return `
+      <div class="group" style="margin-top:28px">
+        <p class="group__label">Cantidades para 1 ración</p>
+        <p class="group__hint">Cambia solo lo que hayas hecho distinto. La receta no se modifica: vale para esta vez.</p>
+        <div class="mi-list">
+          ${st.items.map((it, i) => `
+            <div class="mi ${it.include ? "" : "is-off"}">
+              <button class="mi__check" data-it-toggle="${i}" aria-pressed="${it.include}" aria-label="Lleva ${esc(it.name)}">${ICON_CHECK}</button>
+              <div class="mi__text"><span class="mi__name">${esc(it.name)}</span><span class="mi__kcal" data-it-kcal="${i}">${itemKcal(it)}</span></div>
+              <label class="mi__qty">
+                <input data-it-qty="${i}" inputmode="decimal" value="${fmtQ(it.qty)}" ${it.include ? "" : "disabled"} aria-label="Cantidad de ${esc(it.name)}">
+                <span data-it-unit="${i}">${esc(itemUnit(it))}</span>
+              </label>
+            </div>`).join("")}
+        </div>
+        <button class="link link--left" data-k="items-reset" ${mods() ? "" : 'style="display:none"'}>Volver a las cantidades de la receta</button>
+      </div>`;
+  }
+  const paintItems = () => { root.querySelector("[data-items]").innerHTML = itemsHtml(); };
 
   function renderAdd(dir = 0) {
     const slots = slotsFor(getProfile()?.meals, getDay(st.day).entries);
     root.innerHTML = `
-      ${top(ICON_BACK, "back", "Atrás", "Añadir a mi día")}
+      ${st.direct ? top(ICON_CLOSE, "close", "Cerrar", `Añadir a <b>${slotLabel(st.slot)}</b>`, starHtml()) : top(ICON_BACK, "back", "Atrás", entry ? "Cambiar lo apuntado" : slot ? `Añadir a <b>${slotLabel(st.slot)}</b>` : "Añadir a mi día")}
       <div class="ob__body">
         <div class="ob__step ${dir > 0 ? "in-right" : ""}">
           <p class="eyebrow">${esc(r.name)}</p>
-          <h1 class="h1">¿Cuánto vas a comer?</h1>
+          <h1 class="h1">${entry || !isToday ? "¿Cuánto comiste?" : "¿Cuánto vas a comer?"}</h1>
+          ${st.direct ? '<button class="link link--left" data-k="see">Ver la receta</button>' : ""}
 
           <div class="group" style="margin-top:24px">
             <p class="group__label">Franja</p>
@@ -226,31 +298,51 @@ export function openRecipe(id, { onDone } = {}) {
           </div>
           <p class="rd__hint" data-hint>${hintHtml()}</p>
 
-          <div class="card nutri" data-nutri>${nutri(st.qty)}</div>
+          <div class="card nutri" data-nutri>${nutri(st.qty, cur().per)}</div>
           <p class="nutri__extra" data-after>${afterHtml()}</p>
+          <div data-items>${itemsHtml()}</div>
         </div>
       </div>
-      <div class="ob__foot"><button class="btn btn--primary btn--block" data-k="add" ${st.qty > 0 ? "" : "disabled"}>Añadir a ${slotLabel(st.slot).toLowerCase()}</button></div>`;
+      <div class="ob__foot">
+        <button class="btn btn--primary btn--block" data-k="add" ${canAdd() ? "" : "disabled"}>${entry ? "Guardar cambios" : `Añadir a ${slotLabel(st.slot).toLowerCase()}`}</button>
+        ${entry ? `<button class="btn btn--text btn--block btn--danger" data-k="remove">Eliminar de ${slotLabel(entry.slot).toLowerCase()}</button>` : ""}
+      </div>`;
   }
 
   // Solo los números, para no cerrar el teclado
   function refreshAdd() {
     root.querySelector("[data-unit]").textContent = servingsWord(st.qty);
-    root.querySelector("[data-nutri]").innerHTML = nutri(st.qty);
+    root.querySelector("[data-nutri]").innerHTML = nutri(st.qty, cur().per);
+    root.querySelector("[data-hint]").innerHTML = hintHtml();
     root.querySelector("[data-after]").textContent = afterHtml();
-    root.querySelector('[data-k="add"]').disabled = !(st.qty > 0);
+    root.querySelector('[data-k="add"]').disabled = !canAdd();
+    if (!st.showItems) return;
+    st.items.forEach((it, i) => {
+      root.querySelector(`[data-it-kcal="${i}"]`).textContent = itemKcal(it);
+      root.querySelector(`[data-it-unit="${i}"]`).textContent = itemUnit(it);
+    });
+    root.querySelector('[data-k="items-reset"]').style.display = mods() ? "" : "none";
   }
 
   function add() {
-    const f = recipeFood("r-" + r.id);
-    const entry = { foodId: f.id, name: f.name, per100: f.per100, unit: f.unit, qty: st.qty, portion: f.portions[0], slot: st.slot };
-    pushRecent(entry);
-    st.entryId = addEntry(st.day, entry);
+    const f = recipeFood("r-" + r.id), c = cur();
+    const fields = { foodId: f.id, name: f.name, per100: f.per100, unit: f.unit, qty: st.qty, portion: f.portions[0], slot: st.slot };
+    pushRecent(fields); // en Recientes, la receta sin los cambios de esta vez
+    const made = { ...fields, per100: c.per100, portion: { label: "ración", grams: c.grams }, mods: mods() || undefined };
+    if (entry) {
+      updateEntry(st.day, entry.id, made);
+      close();
+      onDone?.();
+      return;
+    }
+    st.entryId = addEntry(st.day, made);
+    // Si apunta un día pasado, lo que había entonces en casa ya no dice nada
+    if (!isToday) return finish();
     // Solo preguntamos por lo que consta en su despensa
     const { pantry } = getKitchen();
     // (contando los equivalentes: si pedía yogur natural y tienes griego, pregunta por el griego)
-    const { items } = availability(r);
-    st.used = [...new Set(r.ings.map((it) => items[it.id].via || it.id))].filter((id) => pantry[id]);
+    const { items } = availability(c);
+    st.used = [...new Set(c.ings.map((it) => items[it.id].via || it.id))].filter((id) => pantry[id]);
     if (!st.used.length) return finish();
     st.view = "pantry";
     renderPantry();
@@ -292,6 +384,7 @@ export function openRecipe(id, { onDone } = {}) {
   function finish(save = false) {
     const undoKitchen = save && Object.keys(st.marks).length ? applyCooked(st.marks) : null;
     close();
+    onAdded?.();
     onDone?.();
     showToast(`Añadido a ${slotLabel(st.slot).toLowerCase()}`, {
       action: "Deshacer",
@@ -300,6 +393,11 @@ export function openRecipe(id, { onDone } = {}) {
   }
 
   root.addEventListener("input", (e) => {
+    const i = e.target.dataset.itQty;
+    if (i !== undefined) {
+      st.items[i].qty = Math.max(0, num(e.target.value));
+      return refreshAdd();
+    }
     if (!e.target.matches("[data-qty]")) return;
     st.qty = num(e.target.value);
     st.touched = true;
@@ -324,6 +422,12 @@ export function openRecipe(id, { onDone } = {}) {
       return refreshAdd();
     }
     if (d.mark) return mark(d.id, d.mark);
+    if (d.itToggle !== undefined) {
+      const it = st.items[d.itToggle];
+      it.include = !it.include;
+      paintItems();
+      return refreshAdd();
+    }
     switch (d.k) {
       case "close": return close();
       case "buy": return buy();
@@ -333,12 +437,26 @@ export function openRecipe(id, { onDone } = {}) {
       case "copy": return editor({ ...getDish(r.id), id: undefined, name: `${r.name} (copia)`.slice(0, 60) });
       case "delete": return removeDish(t);
       case "to-add": return startAdd();
+      case "see": st.direct = false; st.view = "detail"; return renderDetail(1);
+      case "fav": {
+        const on = toggleFavorite(recipeFood("r-" + r.id));
+        t.outerHTML = starHtml();
+        onDone?.();
+        return showToast(on ? "Añadido a favoritos" : "Quitado de favoritos", { duration: 2000 });
+      }
+      case "items": if (!st.items) loadItems(); st.showItems = true; return paintItems();
+      case "items-reset": loadItems(); paintItems(); return refreshAdd();
+      case "remove":
+        if (!st.askRemove) { st.askRemove = true; t.textContent = "Toca otra vez para eliminar"; return; }
+        removeEntry(st.day, entry.id);
+        close();
+        return onDone?.();
       case "back": st.view = "detail"; return renderDetail(-1);
-      case "add": return st.qty > 0 ? add() : undefined;
+      case "add": return canAdd() ? add() : undefined;
       case "finish": return finish(false);
       case "finish-save": return finish(true);
     }
   });
 
-  renderDetail(1);
+  if (st.direct) startAdd(); else renderDetail(1);
 }

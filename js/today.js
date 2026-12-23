@@ -6,6 +6,8 @@ import {
   addEntry, removeEntries, slotLabel, amountText as amountOf,
 } from "./diary.js";
 import { openFoodSheet, openSaveMealSheet } from "./foodsheet.js";
+import { getRecipe } from "./recipes.js";
+import { openRecipe } from "./recipesheet.js";
 import { pushRecent } from "./quick.js";
 import { showToast } from "./toast.js";
 import { reminder, saveBackup, snoozeReminder } from "./backup.js";
@@ -149,7 +151,7 @@ export function renderToday() {
           <button class="entry" data-action="edit-entry" data-id="${e.id}">
             <span class="entry__text">
               <span class="entry__name">${esc(e.name)}</span>
-              <span class="entry__amt">${amountText(e)}${e.portion && !String(e.foodId).startsWith("r-") ?` · ${fmt(Math.round(gramsOf(e)))} ${e.unit || "g"}` : ""}</span>
+              <span class="entry__amt">${amountText(e)}${e.portion && !String(e.foodId).startsWith("r-") ?` · ${fmt(Math.round(gramsOf(e)))} ${e.unit || "g"}` : ""}${e.mods ? " · cantidades cambiadas" : ""}</span>
             </span>
             <span class="entry__kcal">${fmt(Math.round(valuesOf(e).kcal))}</span>
           </button>`).join("")}
@@ -230,7 +232,12 @@ export function handleTodayAction(action, el, rerender) {
     case "backup-save": return saveBackup().then((ok) => ok && keep());
     case "backup-snooze": snoozeReminder(); return keep();
     case "add": return openFoodSheet({ dayKey: key, slot: el.dataset.slot, onDone: keep });
-    case "edit-entry": return openFoodSheet({ dayKey: key, entryId: el.dataset.id, onDone: keep });
+    case "edit-entry": {
+      // Una receta apuntada se abre como receta: cómo se hace, ingredientes y, abajo, cambiarla o eliminarla
+      const e = getDay(key).entries.find((x) => x.id === el.dataset.id), id = String(e?.foodId);
+      if (id.startsWith("r-") && getRecipe(id.slice(2))) return openRecipe(id.slice(2), { dayKey: key, entryId: e.id, onDone: keep });
+      return openFoodSheet({ dayKey: key, entryId: el.dataset.id, onDone: keep });
+    }
     case "save-meal": return openSaveMealSheet({ dayKey: key, slot: el.dataset.slot, onDone: keep });
     case "repeat": {
       const slot = el.dataset.slot;
