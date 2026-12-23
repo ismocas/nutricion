@@ -1,12 +1,13 @@
 // Service worker: guarda los archivos de la app para que funcione sin conexión.
 // Al publicar una versión nueva, sube el número de CACHE para que los móviles se actualicen.
-const CACHE = "minutri-v30";
+const CACHE = "minutri-v31";
 
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./css/styles.css",
+  "./js/theme.js",
   "./js/app.js",
   "./js/screens.js",
   "./js/icons.js",
@@ -25,6 +26,7 @@ const ASSETS = [
   "./js/backup.js",
   "./js/shops.js",
   "./js/shopsheet.js",
+  "./js/colorsheet.js",
   "./js/products.js",
   "./js/kitchen.js",
   "./js/kitchensheet.js",
