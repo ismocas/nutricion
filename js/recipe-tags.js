@@ -8,7 +8,7 @@ export const CUISINES = {
 };
 export const TYPES = {
   ensalada: "Ensaladas", sopa: "Sopas, cremas y guisos", verdura: "Verduras", legumbre: "Legumbres", arroz: "Arroz y cereales", pasta: "Pasta", patata: "Patata",
-  huevo: "Huevos", carne: "Carne", pescado: "Pescado y marisco", tofu: "Tofu", pan: "Tostadas y bocadillos", masa: "Pizzas, empanadas y wraps",
+  huevo: "Huevos", carne: "Carne", pescado: "Pescado y marisco", tofu: "Tofu", pan: "Tostadas y bocadillos", masa: "Pizzas, empanadas y wraps", picar: "Para picar",
   avena: "Avena, yogur y batidos", fruta: "Con fruta", crema: "Postres de cuchara", bolleria: "Bizcochos, tartas y masas dulces",
 };
 export const LEVELS = { 1: "Fácil", 2: "Media", 3: "Elaborada" };
@@ -52,9 +52,9 @@ const FIRST = {
   "tofu-verduras": "cn|tofu arroz verdura|salado|1",
   "calabacines-atun": "casa|verdura pescado|salado|1",
   "crema-calabaza": "casa|sopa verdura|salado|1",
-  "hummus-zanahoria": "ar|legumbre verdura|salado|1",
+  "hummus-zanahoria": "ar|legumbre verdura picar|salado|1",
   "queso-batido-cacao": "casa|crema fruta|dulce|1",
-  "bolitas-avena": "casa|avena|dulce|1",
+  "bolitas-avena": "casa|avena picar|dulce|1",
   "manzana-canela": "casa|fruta crema|dulce|1",
   "bizcocho-taza": "casa|bolleria|dulce|1",
   "tortitas-arroz-cacahuete": "casa|pan fruta|dulce|1",

@@ -54,7 +54,7 @@ export const RECIPES_ES = [
   },
   {
     id: "patatas-bravas", name: "Patatas bravas", icon: "pan",
-    meals: ["snack", "cena"], min: 35, need: ["fuego"], tag: "es|patata|salado|2|capricho", key: ["k-pimenton-picante"],
+    meals: ["snack", "cena"], min: 35, need: ["fuego"], tag: "es|patata picar|salado|2|capricho", key: ["k-pimenton-picante"],
     ing: ["patata 250", "aceite-de-oliva 25 = para freír, 1 vaso", "harina-de-trigo 5", "tomate-frito 30*", "k-pimenton-dulce = 1 cucharadita", "k-pimenton-picante = ½ cucharadita", "agua = ½ vaso", "k-sal = al gusto"],
     steps: [
       "Pela la patata, lávala y sécala bien. Córtala en dados de unos 2 cm.",
@@ -294,7 +294,7 @@ export const RECIPES_ES = [
   },
   {
     id: "croquetas-jamon", name: "Croquetas de jamón", icon: "meat", serves: 4,
-    meals: ["cena", "snack"], min: 70, need: ["fuego"], tag: "es|carne|salado|3|capricho", rest: "La masa tiene que pasar 4 horas en la nevera",
+    meals: ["cena", "snack"], min: 70, need: ["fuego"], tag: "es|carne picar|salado|3|capricho", rest: "La masa tiene que pasar 4 horas en la nevera",
     ing: ["leche-entera 750*", "harina-de-trigo 80*", "mantequilla 60", "tacos-de-jamon-serrano 120", "cebolla 55*", "huevo 110*", "pan-rallado 100", "aceite-de-oliva 60 = para freír, 2 vasos", "k-nuez-moscada = 1 pizca", "k-sal = al gusto"],
     steps: [
       "Pela la cebolla y pícala muy fina. Pica también el jamón en trocitos. Calienta la leche 2 minutos, sin que hierva: así no salen grumos.",
@@ -378,7 +378,7 @@ export const RECIPES_ES = [
   },
   {
     id: "calamares-romana", name: "Calamares a la romana", icon: "fish",
-    meals: ["comida", "cena"], min: 20, need: ["fuego"], tag: "es|pescado|salado|2|capricho",
+    meals: ["comida", "cena"], min: 20, need: ["fuego"], tag: "es|pescado picar|salado|2|capricho",
     ing: ["calamares 180", "harina-de-trigo 30*", "limon 25*", "aceite-de-oliva 25 = para freír, 2 vasos", "k-sal = al gusto"],
     steps: [
       "Corta los calamares limpios en anillas de 1 cm. Sécalas muy bien con papel de cocina: si están húmedas, el aceite salpica y no quedan crujientes.",
@@ -391,7 +391,7 @@ export const RECIPES_ES = [
   },
   {
     id: "pulpo-gallega", name: "Pulpo a la gallega", icon: "fish",
-    meals: ["comida", "cena", "snack"], min: 25, need: ["fuego"], tag: "es|pescado patata|salado|1", key: ["k-pimenton-dulce"],
+    meals: ["comida", "cena", "snack"], min: 25, need: ["fuego"], tag: "es|pescado patata picar|salado|1", key: ["k-pimenton-dulce"],
     ing: ["pulpo-cocido 150", "patata 200", "aceite-de-oliva 12", "k-pimenton-dulce = ½ cucharadita", "k-sal-gorda = 1 pizca"],
     steps: [
       "Pela la patata y córtala en rodajas de 1 cm. Ponla en un cazo, cúbrela con agua fría y añade una pizca de sal.",
@@ -572,7 +572,7 @@ export const RECIPES_ES = [
   },
   {
     id: "champinones-ajillo", name: "Champiñones al ajillo", icon: "pan",
-    meals: ["snack", "cena"], min: 15, need: ["fuego"], tag: "es|verdura|salado|1", key: ["ajo", "champinones"], drop: ["pan-integral"],
+    meals: ["snack", "cena"], min: 15, need: ["fuego"], tag: "es|verdura picar|salado|1", key: ["ajo", "champinones"], drop: ["pan-integral"],
     ing: ["champinones 250", "ajo 15*", "vino-blanco 30", "aceite-de-oliva 10*", "pan-integral 40*", "k-guindilla = 1 trozo", "k-perejil = al gusto", "k-sal = al gusto"],
     steps: [
       "Limpia los champiñones con papel de cocina húmedo, corta la base del tallo y córtalos en láminas gruesas. Pela los ajos y pícalos.",
@@ -584,7 +584,7 @@ export const RECIPES_ES = [
   },
   {
     id: "pimientos-padron", name: "Pimientos de Padrón", icon: "pan",
-    meals: ["snack", "cena"], min: 10, need: ["fuego|airfryer"], tag: "es|verdura|salado|1",
+    meals: ["snack", "cena"], min: 10, need: ["fuego|airfryer"], tag: "es|verdura picar|salado|1",
     ing: ["pimientos-de-padron 150", "aceite-de-oliva 10*", "k-sal-gorda = 1 pizca"],
     steps: [
       "Lava los pimientos y sécalos muy bien, para que no salpiquen. No les quites el rabito: sirve para cogerlos.",
@@ -597,7 +597,7 @@ export const RECIPES_ES = [
   },
   {
     id: "gildas", name: "Gildas", icon: "fish",
-    meals: ["snack"], min: 5, need: [], tag: "es|pescado|salado|1", key: ["guindillas-en-vinagre"],
+    meals: ["snack"], min: 5, need: [], tag: "es|pescado picar|salado|1", key: ["guindillas-en-vinagre"],
     ing: ["aceitunas 32*", "anchoas-en-aceite 16", "guindillas-en-vinagre 32*", "aceite-de-oliva 4*"],
     steps: [
       "Escurre las anchoas y las guindillas sobre papel de cocina. Quita el rabito a las guindillas y córtalas por la mitad.",

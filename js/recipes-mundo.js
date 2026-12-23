@@ -145,7 +145,7 @@ export const RECIPES_MUNDO = [
   },
   {
     id: "guacamole-nachos", name: "Guacamole con nachos", icon: "bowl",
-    meals: ["snack"], min: 10, need: [], tag: "mx|verdura|salado|1", key: ["aguacate"], drop: ["tomate", "cebolla-morada", "k-cilantro"],
+    meals: ["snack"], min: 10, need: [], tag: "mx|verdura picar|salado|1", key: ["aguacate"], drop: ["tomate", "cebolla-morada", "k-cilantro"],
     ing: ["aguacate 140*", "tomate 60*", "cebolla-morada 20", "lima 30*", "nachos 30", "k-cilantro = al gusto", "k-sal = al gusto"],
     steps: [
       "Elige un aguacate maduro: tiene que ceder un poco al apretarlo. Ábrelo por la mitad, quita el hueso y saca la pulpa con una cuchara.",
@@ -280,7 +280,7 @@ export const RECIPES_MUNDO = [
   },
   {
     id: "gyozas-cerdo", name: "Gyozas de cerdo y col", icon: "wrap", serves: 4,
-    meals: ["cena", "comida"], min: 70, need: ["fuego"], tag: "jp|masa carne|salado|3", gentle: true,
+    meals: ["cena", "comida"], min: 70, need: ["fuego"], tag: "jp|masa carne picar|salado|3", gentle: true,
     ing: ["obleas-para-empanadillas 512*", "carne-picada-de-cerdo 300", "col-china 250", "cebolleta 100*", "ajo 10*", "salsa-de-soja 75*", "vinagre-de-arroz 30*", "aceite-de-sesamo 10*", "aceite-de-girasol 20*", "k-jengibre-en-polvo = 1 cucharadita", "k-sal = al gusto"],
     steps: [
       "Pica la col muy fina, ponla en un colador con media cucharadita de sal y espera 10 minutos. Apriétala con las manos para sacarle toda el agua: si no, la masa se rompe.",
