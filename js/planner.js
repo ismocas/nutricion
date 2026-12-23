@@ -1,8 +1,9 @@
-// "Prepárame la compra": propone platos para varios días.
-// Guardado en "plan": { start: "YYYY-MM-DD", days, slots: [id], picks: [{ day, slot, rid, qty }] }
+// El plan de comidas: lo usan "Prepárame la compra" (varios días) y "Tu menú de hoy".
+// Guardado en "plan": { start: "YYYY-MM-DD", days, slots: [id], picks: [{ day, slot, rid, qty, menu? }] }
+// menu: ese plato se eligió desde Hoy, no desde la compra
 import { storage } from "./storage.js";
 import { visibleRecipes, getRecipe, myAllergensIn, proposable, SLOT_WEIGHT } from "./recipes.js";
-import { availability, history, daily, SLOT_MEAL, AFTER_GENTLE } from "./recommend.js";
+import { availability, hasPantry, history, daily, SLOT_MEAL, AFTER_GENTLE } from "./recommend.js";
 import { GENTLE } from "./recipes-data.js";
 import { includesIn } from "./tastes.js";
 import { getProfile, getTargets } from "./profile.js";
@@ -29,6 +30,17 @@ export const isLogged = (x) => getDay(x.day).entries.some((e) => e.slot === x.sl
 // Lo que aún está por cocinar: es lo que cuenta para la compra
 export const pendingPicks = (picks) => picks.filter((x) => x.day >= todayKey() && !isLogged(x));
 
+// Los de hoy que faltan por comer, en el orden del día
+const inOrder = (picks) => [...picks].sort((a, b) => a.day.localeCompare(b.day) || SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+const forToday = (x) => x.day === todayKey() && !isLogged(x);
+export const todayPicks = (plan = getPlan()) => inOrder((plan?.picks || []).filter(forToday));
+
+// El plan, si es de la compra. Con solo el menú de hoy, la compra aún está por preparar
+export function shopPlan() {
+  const p = getPlan();
+  return p?.picks.some((x) => !x.menu && x.day >= todayKey()) ? p : null;
+}
+
 // Raciones totales de cada receta. Las de la app para varias personas se compran enteras
 export function dishesOf(picks) {
   const n = new Map();
@@ -49,13 +61,20 @@ function openSlots(day, slots) {
   const now = SLOT_ORDER.indexOf(slotForNow(getProfile()?.meals));
   return own.filter((id) => SLOT_ORDER.indexOf(id) >= now && !used.has(id));
 }
+// Comidas de hoy que quedan por hacer y aún no tienen plato
+export function openToday(plan = getPlan()) {
+  const has = new Set(todayPicks(plan).map((x) => x.slot));
+  return laterToday().filter((id) => !has.has(id));
+}
+export const laterToday = () => openSlots(todayKey(), mySlots().map((s) => s.id));
 export const canStartToday = (slots) => openSlots(todayKey(), slots).length > 0;
 
 // ---------- Proponer ----------
 // Platos propios con algo de sus alergias, o cualquiera con algo que le sienta mal
 const notForMe = (r) => myAllergensIn(r).length > 0 || intolerancesIn(r).length > 0;
 // Lo que no cambia mientras se arma el plan se calcula una sola vez
-function context(avoid = new Set()) {
+// home: se va a cocinar ya, así que pesa más lo que tiene en casa
+function context(avoid = new Set(), home = false) {
   const all = visibleRecipes();
   const replaced = new Set(all.filter((r) => r.mine && r.from).map((r) => r.from));
   const recipes = all.filter((r) => !replaced.has(r.id)).map((r) => ({
@@ -64,7 +83,7 @@ function context(avoid = new Set()) {
     main: r.ings.filter((i) => ["Carnes y aves", "Pescados y mariscos"].includes(i.cat)).map((i) => i.id),
     unsafe: notForMe(r), // no se proponen, pero se pueden elegir
   }));
-  return { avoid, targets: getTargets(), past: history(), recipes, byId: new Map(recipes.map((x) => [x.r.id, x])) };
+  return { avoid, perItem: home && hasPantry() ? 16 : 6, targets: getTargets(), past: history(), recipes, byId: new Map(recipes.map((x) => [x.r.id, x])) };
 }
 
 const dayGap = (a, b) => Math.abs(Math.round((new Date(a) - new Date(b)) / 86400000));
@@ -86,17 +105,19 @@ function pendingSlots(day) {
 
 // Lo que deben sumar entre todas las comidas que se planifican ese día.
 // Si no se planifican todas, solo su parte: el resto queda para las demás.
-function goalFor(day, slots, t = getTargets()) {
+// fixed: platos de ese día ya decididos, que se cuentan como si se fueran a comer
+function goalFor(day, slots, t = getTargets(), fixed = []) {
   if (!t || !slots.length) return null;
   const full = { kcal: t.kcal, p: t.protein, c: t.carbs, f: t.fat };
-  const { entries } = getDay(day), eaten = totals(entries);
+  const { entries } = getDay(day), eaten = add(sumOf(fixed), totals(entries));
+  const taken = new Set(fixed.map((x) => x.slot));
   const usual = weigh(slots) / weigh([...new Set([...mySlots().map((s) => s.id), ...slots])]);
-  const share = weigh(slots) / weigh([...new Set([...pendingSlots(day), ...slots])]);
+  const share = weigh(slots) / weigh([...new Set([...pendingSlots(day).filter((id) => !taken.has(id)), ...slots])]);
   const goal = {};
   for (const m of MACROS) {
     const normal = full[m] * usual;
     // Ya ha comido algo: se ajusta a lo que queda, pero sin compensar de golpe
-    goal[m] = entries.length ? Math.min(normal * 1.3, Math.max(normal * 0.5, (full[m] - eaten[m]) * share)) : normal;
+    goal[m] = entries.length || fixed.length ? Math.min(normal * 1.3, Math.max(normal * 0.5, (full[m] - eaten[m]) * share)) : normal;
   }
   return goal;
 }
@@ -133,7 +154,7 @@ function optionsFor(ctx, picks, day, slot, days, goalKcal, all) {
     if (ctx.avoid.has(r.id)) base -= 90; // ya se lo hemos propuesto y ha pedido otros
     // Mejor lo que ya tiene en casa o se compra para otro plato del plan
     const fresh = x.keys.filter((k) => !buying.has(k));
-    base -= 6 * Math.min(6, fresh.length);
+    base -= ctx.perItem * Math.min(6, fresh.length);
     // Lo que caduca, en los primeros días
     const soon = x.soon.filter((s) => !usedSoon.has(s.id) && dayGap(day, todayKey()) <= Math.max(0, s.d)).map((s) => s.id);
     if (soon.length) base += 26;
@@ -187,8 +208,9 @@ function scoreDay(set, goal) {
 // Elige a la vez todas las comidas del día. Parte de varias combinaciones y cambia
 // los platos uno a uno mientras el día mejore; se queda con la mejor.
 const STARTS = 14;
-function chooseDay(ctx, picks, day, slots, days) {
-  const goal = goalFor(day, slots, ctx.targets);
+function chooseDay(ctx, picks, day, slots, days, fixed = []) {
+  if (!slots.length) return [];
+  const goal = goalFor(day, slots, ctx.targets, fixed);
   const pools = slots.map((id) => optionsFor(ctx, picks, day, id, days, goal && (goal.kcal * SLOT_WEIGHT[id]) / weigh(slots)))
     .filter((l) => l.length).map((l) => l.sort((a, b) => b.s - a.s)); // de más a menos puntos, para poder parar antes
   if (!pools.length) return [];
@@ -222,14 +244,29 @@ function chooseDay(ctx, picks, day, slots, days) {
 }
 
 // avoid: platos ya propuestos, para "Proponme otros platos"
-export function makePlan({ start, days, slots, avoid }) {
-  const ctx = context(avoid);
-  const picks = [];
+// before: el plan que había. De él se conserva lo de hoy, salvo lo que se vuelve a planificar
+export function makePlan({ start, days, slots, avoid, before }) {
+  const ctx = context(avoid), today = todayKey();
+  const again = start === today ? openSlots(today, slots) : [];
+  const keep = todayPicks(before || null).filter((x) => x.menu || !again.includes(x.slot));
+  const kept = new Set(keep.map((x) => x.slot));
+  const picks = [...keep];
   for (let i = 0; i < days; i++) {
-    const day = shiftDay(start, i);
-    picks.push(...chooseDay(ctx, picks, day, openSlots(day, slots), days));
+    const day = shiftDay(start, i), isToday = day === today;
+    picks.push(...chooseDay(ctx, picks, day, openSlots(day, slots).filter((id) => !isToday || !kept.has(id)), days, isToday ? keep : []));
   }
-  return { start, days, slots, picks };
+  const from = keep.length ? today : start;
+  return { start: from, days: days + dayGap(from, start), slots, picks: inOrder(picks) };
+}
+
+// "Tu menú de hoy": elige platos para esas comidas y deja igual el resto del plan
+export function planToday(plan, slots, avoid) {
+  const today = todayKey();
+  const keep = (plan?.picks || []).filter((x) => !(forToday(x) && slots.includes(x.slot)));
+  const fresh = chooseDay(context(avoid, true), keep, today, SLOT_ORDER.filter((id) => slots.includes(id)), plan?.days || 1, keep.filter(forToday));
+  const start = plan && plan.start < today ? plan.start : today;
+  const end = plan && lastDay(plan) > today ? lastDay(plan) : today;
+  return { start, days: dayGap(start, end) + 1, slots: plan?.slots || slots, picks: inOrder([...keep, ...fresh.map((x) => ({ ...x, menu: true }))]) };
 }
 
 // Comidas elegidas para las que no hay ningún plato que le encaje (dietas, alergias o intolerancias muy restrictivas)
@@ -241,7 +278,7 @@ export function emptySlots(slots) {
 // Para cambiar un plato: el resto de opciones para ese hueco, contando con los demás platos del día.
 // far: con ese plato el día se alejaría de sus macros; van al final
 export function alternatives(plan, pick) {
-  const ctx = context();
+  const ctx = context(undefined, !!pick.menu);
   const others = plan.picks.filter((x) => x !== pick && !(x.day === pick.day && x.slot === pick.slot));
   const same = others.filter((x) => x.day === pick.day && !isLogged(x));
   const slots = [...same.map((x) => x.slot), pick.slot];

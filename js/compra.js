@@ -5,7 +5,7 @@ import {
 import { searchCatalog } from "./kitchen.js";
 import { aliasFor } from "./foods.js";
 import { cleanName } from "./recipes.js";
-import { getPlan, lastDay } from "./planner.js";
+import { shopPlan, lastDay } from "./planner.js";
 import { openPlan, dayLabel } from "./plansheet.js";
 import { icons } from "./icons.js";
 import { showToast } from "./toast.js";
@@ -92,7 +92,7 @@ export function renderCompra() {
 
 // Entrada al plan: crear uno o ver el que está en marcha
 function planHtml() {
-  const p = getPlan();
+  const p = shopPlan();
   const end = p && dayLabel(lastDay(p));
   const until = end === "Hoy" || end === "Mañana" ? `Hasta ${end.toLowerCase()}` : p && `Hasta el ${end.toLowerCase()}`;
   return `

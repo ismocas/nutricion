@@ -25,6 +25,14 @@ const fmtQ = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
 const servingsWord = (n) => (n > 1 ? "raciones" : "ración");
 const kcalOf = (n) => fmt(Math.round(n));
 
+// Apunta una receta tal cual, sin abrirla. Devuelve el id, para poder deshacerlo
+export function logRecipe(id, { day, slot, qty }) {
+  const f = recipeFood("r-" + id);
+  const fields = { foodId: f.id, name: f.name, per100: f.per100, unit: f.unit, qty, portion: f.portions[0], slot };
+  pushRecent(fields);
+  return addEntry(day, fields);
+}
+
 // dayKey y slot: a qué comida se va a añadir (si no, a la que toque hoy)
 // direct: va directamente a elegir las raciones · qty: raciones de partida
 // entryId: viene de algo ya apuntado en ese día; se enseña tal como se hizo y se puede cambiar o borrar

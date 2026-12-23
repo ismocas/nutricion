@@ -1,13 +1,14 @@
 // Hoja "Prepárame la compra": días y comidas → platos propuestos → a la lista.
-import { makePlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday, lastDay, daySummary } from "./planner.js";
+// Con today, "Tu menú de hoy": lo mismo, solo para las comidas que quedan hoy.
+import { makePlan, planToday, todayPicks, openToday, laterToday, shopPlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday, lastDay, daySummary } from "./planner.js";
 import { applyPlan, buyKeys } from "./shopping.js";
 import { getRecipe, kitchenReady, myAllergensIn } from "./recipes.js";
-import { joinWords } from "./recommend.js";
+import { joinWords, availability, missingText, hasPantry } from "./recommend.js";
 import { getKitchen } from "./kitchen.js";
 import { openKitchenSetup } from "./kitchensheet.js";
 import { showToolsTab } from "./cocina.js";
 import { openRecipe } from "./recipesheet.js";
-import { slotLabel, todayKey, shiftDay, keyToDate } from "./diary.js";
+import { slotLabel, todayKey, shiftDay, keyToDate, getDay } from "./diary.js";
 import { fmt } from "./profile.js";
 import { dishIcon, icons } from "./icons.js";
 import { showToast } from "./toast.js";
@@ -25,20 +26,42 @@ export function dayLabel(key) {
   if (key === shiftDay(todayKey(), 1)) return "Mañana";
   return cap(keyToDate(key).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" }).replace(",", ""));
 }
-const THE_SLOT = { desayuno: "el desayuno", mediamanana: "la media mañana", comida: "la comida", merienda: "la merienda", cena: "la cena", recena: "antes de dormir" };
-const servings = (n) => (n === 0.5 ? "½ ración" : `${fmt(n)} ${n > 1 ? "raciones" : "ración"}`);
+export const THE_SLOT = { desayuno: "el desayuno", mediamanana: "la media mañana", comida: "la comida", merienda: "la merienda", cena: "la cena", recena: "antes de dormir" };
+export const servings = (n) => (n === 0.5 ? "½ ración" : `${fmt(n)} ${n > 1 ? "raciones" : "ración"}`);
 const kcal = (n) => fmt(Math.round(n));
 
-export function openPlan({ onDone } = {}) {
-  const saved = getPlan();
+// Guarda el plan y pone la lista de la compra al día. Devuelve cómo deshacerlo
+function storePlan(plan) {
+  const before = getPlan();
+  const undoList = applyPlan(plan ? dishesOf(pendingPicks(plan.picks)) : []);
+  savePlan(plan);
+  return () => { undoList(); savePlan(before); };
+}
+// Quita platos del plan; si ya no queda nada por comer, se borra entero
+const without = (plan, gone) => {
+  const picks = plan.picks.filter((x) => !gone.includes(x));
+  return pendingPicks(picks).length ? { ...plan, picks } : null;
+};
+// "Ya no lo voy a comer", desde Hoy
+export function dropToday(slot) {
+  const plan = getPlan();
+  return storePlan(without(plan, todayPicks(plan).filter((x) => x.slot === slot)));
+}
+
+// today: "Tu menú de hoy" · propose: comidas de hoy para las que proponer platos nada más abrir
+export function openPlan({ onDone, today = false, propose: asked } = {}) {
+  const before = getPlan(); // lo que había al abrir
+  const saved = today ? before : shopPlan(); // con solo el menú de hoy, la compra empieza de cero
   const slots = mySlots().map((s) => s.id);
   const usual = slots.filter((id) => ["comida", "cena"].includes(id));
   const st = {
-    view: !kitchenReady() ? "gate" : saved ? "plan" : "setup",
-    days: saved?.days || 3,
+    view: !kitchenReady() ? "gate" : saved || today ? "plan" : "setup",
+    // Los días de la última compra, sin contar el menú de hoy si se añadió aparte
+    days: saved && !today ? Math.min(7, daysBetween(saved.picks.find((x) => !x.menu).day, lastDay(saved)).length) : 3,
     slots: new Set(saved ? saved.slots.filter((id) => slots.includes(id)) : usual),
     start: null, // null: lo decide la app según la hora
     seen: new Set(), // platos ya propuestos
+    ask: asked || [], // solo hoy: comidas para las que se proponen platos
     plan: saved,
     changed: false, // hay cambios sin pasar a la lista
     edited: false,  // los cambios son retoques del plan guardado, no una propuesta nueva
@@ -53,6 +76,7 @@ export function openPlan({ onDone } = {}) {
   document.body.classList.add("ob-open");
   const close = () => { root.remove(); if (!document.querySelector(".ob")) document.body.classList.remove("ob-open"); };
 
+  const NAME = today ? "Tu menú de hoy" : "Prepárame la compra";
   const page = ({ back, title, body, foot, dir = 1 }) => {
     root.innerHTML = `
       <div class="ob__top"><button class="ob__icon" data-k="${back ? "back" : "close"}" aria-label="${back ? "Atrás" : "Cerrar"}">${back ? ICON_BACK : ICON_CLOSE}</button><p class="sheet__title">${title}</p><span class="ob__icon" style="visibility:hidden"></span></div>
@@ -65,7 +89,7 @@ export function openPlan({ onDone } = {}) {
   function renderGate() {
     const done = getKitchen().setupDone;
     page({
-      title: "Prepárame la compra", dir: 0,
+      title: NAME, dir: 0,
       body: `
         <section class="empty">
           <div class="empty__icon">${icons.kitchen}</div>
@@ -98,13 +122,15 @@ export function openPlan({ onDone } = {}) {
           <p class="group__label">Empezamos</p>
           <div class="chips">${today ? chip('data-start="today"', "Hoy", startsToday()) : ""}${chip('data-start="tomorrow"', "Mañana", !startsToday())}</div>
         </div>` : ""}
+        ${todayPicks(before).some((x) => x.menu) ? '<p class="group__hint" style="margin-top:4px">Tu menú de hoy se queda como está.</p>' : ""}
         ${free.length ? `<p class="group__hint" style="margin-top:4px">${allFree ? "Todos esos días son libres: elige más días o quítalos en Hoy." : `Sin platos en tus días libres: ${esc(joinWords(free.map((k) => dayLabel(k).toLowerCase())))}.`}</p>` : ""}`,
       foot: `<button class="btn btn--primary btn--block" data-k="propose" ${st.slots.size && !allFree ? "" : "disabled"}>Continuar</button>`,
     });
   }
 
   function propose() {
-    st.plan = makePlan({
+    if (today) st.plan = planToday(st.plan, st.ask, st.seen);
+    else st.plan = makePlan({ before,
       start: startsToday() ? todayKey() : shiftDay(todayKey(), 1),
       days: st.days, slots: slots.filter((id) => st.slots.has(id)), avoid: st.seen,
     });
@@ -113,7 +139,12 @@ export function openPlan({ onDone } = {}) {
 
   // ---------- 2. Los platos ----------
   const pending = () => pendingPicks(st.plan.picks);
-  const toBuyCount = () => new Set(dishesOf(pending()).flatMap((d) => buyKeys(d.r))).size;
+  const keysOf = (picks) => new Set(dishesOf(picks).flatMap((d) => buyKeys(d.r)));
+  const toBuyCount = () => {
+    if (!today) return keysOf(pending()).size;
+    const had = keysOf(before ? pendingPicks(before.picks) : []); // ya se contó al guardar el plan
+    return [...keysOf(pending())].filter((k) => !had.has(k)).length;
+  };
   const things = (n) => `${n} ${n === 1 ? "cosa" : "cosas"}`;
 
   const badNote = (r) => {
@@ -132,6 +163,7 @@ export function openPlan({ onDone } = {}) {
             <span class="pl__slot">${slotLabel(x.slot)}</span>
             <span class="rc__name">${esc(r.name)}${r.mine ? '<span class="tag">Tuyo</span>' : ""}</span>
             <span class="rc__meta">${servings(x.qty)} · ${kcal(r.per.kcal * x.qty)} kcal${r.min ? ` · ${r.min} min` : ""}</span>
+            ${today && !logged && hasPantry() ? `<span class="rc__meta">${esc(missingText(availability(r)))}</span>` : ""}
             ${badNote(r)}
             ${r.without.length ? `<span class="rc__note">Hazla sin ${esc(joinWords(r.without))}</span>` : ""}
           </span>
@@ -152,7 +184,42 @@ export function openPlan({ onDone } = {}) {
     return `<div class="day-sum">${one("Proteína", "p")}${one("Carbohidratos", "c")}${one("Grasas", "f")}</div>${note ? `<p class="day-sum__note">${note}</p>` : ""}`;
   }
 
+  // ---------- Tu menú de hoy ----------
+  function renderToday(dir) {
+    const isSaved = !st.changed, day = todayKey();
+    const picks = st.plan.picks.map((x, i) => ({ x, i })).filter(({ x }) => x.day === day);
+    const s = daySummary(st.plan, day);
+    const n = toBuyCount();
+    const none = isSaved ? [] : emptySlots(st.ask);
+    const open = openToday(st.plan);
+    const fill = isSaved ? open.filter((id) => !emptySlots([id]).length) : [];
+    const canRetry = isSaved ? againSlots().length : st.ask.length && !st.edited;
+    page({
+      dir, back: st.changed && !asked, title: NAME,
+      body: `
+        <h1 class="h1">${isSaved ? "Lo que te queda hoy" : "¿Qué te parece?"}</h1>
+        <p class="lead">${!picks.length ? (st.removed ? "Has quitado los platos que había." : "No hemos encontrado platos para esas comidas. Puedes crear los tuyos en Recetas.")
+          : `Elegido para acercarte a tus macros${getDay(day).entries.length ? ", contando lo que ya has apuntado" : ""}. Toca un plato para ver la receta o cámbialo si no te apetece.`}</p>
+        ${picks.length && none.length ? `<div class="notice"><p>Aún no tenemos platos que te encajen para ${esc(joinWords(none.map((id) => THE_SLOT[id])))}. Si creas los tuyos en Recetas, los tendremos en cuenta.</p></div>` : ""}
+        ${picks.length ? `
+          <section class="card pan-group">
+            <h2 class="pan-group__title">Con lo previsto<span>${s ? `${kcal(s.sum.kcal)} de ${kcal(s.target.kcal)} kcal` : ""}</span></h2>
+            ${macrosHtml(s)}
+            ${picks.map(({ x, i }) => pickRow(x, i)).join("")}
+          </section>
+          <p class="group__hint" style="margin-top:14px">Un plato previsto no suma nada hasta que lo apuntas.</p>` : ""}
+        ${fill.length ? `<button class="link" data-k="fill">Proponme también ${esc(joinWords(fill.map((id) => THE_SLOT[id])))}</button>` : ""}
+        ${canRetry ? '<button class="link" data-k="again">Proponme otros platos</button>' : ""}
+        ${isSaved && todayPicks(st.plan).length ? `<button class="btn btn--text btn--block" style="margin-top:18px" data-k="delete">${st.askDelete ? "Toca otra vez para quitarlo" : "Quitar el menú de hoy"}</button>` : ""}`,
+      foot: isSaved ? '<button class="btn btn--ghost btn--block" data-k="close">Cerrar</button>'
+        : `<button class="btn btn--primary btn--block" data-k="save" ${picks.length || st.edited ? "" : "disabled"}>${n ? `Guardar y añadir ${things(n)} a mi lista` : st.edited ? "Guardar los cambios" : "Guardar mi menú"}</button>`,
+    });
+  }
+  // Las que aún se pueden cambiar: ni comidas ni pasadas
+  const againSlots = () => { const later = laterToday(); return todayPicks(st.plan).map((x) => x.slot).filter((id) => later.includes(id)); };
+
   function renderPlan(dir) {
+    if (today) return renderToday(dir);
     const isSaved = !st.changed;
     const picks = st.plan.picks.map((x, i) => ({ x, i })).filter(({ x }) => x.day >= todayKey());
     const days = [...new Set(picks.map(({ x }) => x.day))];
@@ -220,13 +287,11 @@ export function openPlan({ onDone } = {}) {
   }
 
   // ---------- Guardar ----------
-  const before = saved; // para deshacer: el plan que había al abrir
   function finish(plan, text) {
-    const undoList = applyPlan(plan ? dishesOf(pendingPicks(plan.picks)) : []);
-    savePlan(plan);
+    const undo = storePlan(plan);
     close();
     onDone?.();
-    showToast(text, { action: "Deshacer", onAction: () => { undoList(); savePlan(before); onDone?.(); } });
+    showToast(text, { action: "Deshacer", onAction: () => { undo(); onDone?.(); } });
   }
 
   function render(dir = 1) {
@@ -259,33 +324,36 @@ export function openPlan({ onDone } = {}) {
       case "close": return close();
       case "kitchen":
         if (getKitchen().setupDone) { close(); showToolsTab(); location.hash = "#/cocina"; return; }
-        return openKitchenSetup({ onDone: () => { document.body.classList.add("ob-open"); onDone?.(); go(kitchenReady() ? "setup" : "gate"); } });
+        return openKitchenSetup({ onDone: () => { document.body.classList.add("ob-open"); onDone?.(); if (!kitchenReady()) return go("gate"); if (today) propose(); go(today ? "plan" : "setup"); } });
       case "back":
         if (st.view === "swap") return go("plan", -1);
         // Desde "Hacer otro plan" se vuelve al guardado; con una propuesta sin guardar, a los días
         if (st.view === "setup") { st.plan = saved; st.changed = false; return go("plan", -1); }
-        if (st.edited) { st.plan = saved; st.changed = false; st.edited = false; return go("plan", -1); }
+        if (st.edited || today) { st.plan = saved; st.changed = false; st.edited = false; return go("plan", -1); }
         st.plan = saved;
         return go("setup", -1);
       case "propose": st.edited = false; st.seen.clear(); propose(); return go("plan");
-      case "again": st.plan.picks.forEach((x) => st.seen.add(x.rid)); propose(); return go("plan", 1);
+      case "fill": st.ask = openToday(st.plan); propose(); return go("plan");
+      case "again": if (today && !st.changed) st.ask = againSlots(); st.plan.picks.forEach((x) => st.seen.add(x.rid)); propose(); return go("plan", 1);
       case "new": st.start = null; return go("setup");
       case "use":
       case "skip": {
         const picks = [...st.plan.picks];
-        if (d.k === "skip") picks.splice(st.pick, 1);
+        if (d.k === "skip") { st.ask = st.ask.filter((id) => id !== picks[st.pick].slot); st.removed = true; picks.splice(st.pick, 1); }
         else picks[st.pick] = { ...picks[st.pick], rid: st.choice, qty: st.options.find((o) => o.rid === st.choice).qty };
         if (!st.changed) st.edited = true; // retoque del plan guardado
         st.plan = { ...st.plan, picks };
         st.changed = true;
         return go("plan", -1);
       }
-      case "save": return finish(st.plan, "Plan guardado y lista al día");
+      case "save": return today ? finish(without(st.plan, []), "Menú de hoy guardado") : finish(st.plan, "Plan guardado y lista al día");
       case "delete":
-        if (!st.askDelete) { st.askDelete = true; t.textContent = "Toca otra vez para borrarlo"; return; }
+        if (!st.askDelete) { st.askDelete = true; t.textContent = `Toca otra vez para ${today ? "quitarlo" : "borrarlo"}`; return; }
+        if (today) return finish(without(st.plan, todayPicks(st.plan)), "Menú de hoy quitado");
         return finish(null, "Plan borrado");
     }
   });
 
+  if (today && asked && st.view === "plan") propose();
   render(0);
 }

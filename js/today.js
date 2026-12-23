@@ -7,7 +7,11 @@ import {
 } from "./diary.js";
 import { openFoodSheet, openSaveMealSheet } from "./foodsheet.js";
 import { getRecipe } from "./recipes.js";
-import { openRecipe } from "./recipesheet.js";
+import { openRecipe, logRecipe } from "./recipesheet.js";
+import { getPlan, todayPicks, openToday, daySummary } from "./planner.js";
+import { openPlan, dropToday, THE_SLOT, servings } from "./plansheet.js";
+import { joinWords } from "./recommend.js";
+import { dishIcon } from "./icons.js";
 import { pushRecent } from "./quick.js";
 import { showToast } from "./toast.js";
 import { reminder, saveBackup, snoozeReminder } from "./backup.js";
@@ -54,6 +58,46 @@ const bar = (label, value, target, unit = "g", extra = "") => {
       <div class="bar"><span style="width:${pct}%"></span></div>
     </div>`;
 };
+
+// ---------- Tu menú de hoy ----------
+// Entrada: proponer platos para lo que queda del día o ver los que ya hay
+function menuCard(plan, picks) {
+  const open = openToday(plan);
+  if (!picks.length && !open.length) return "";
+  const names = (ids) => joinWords(ids.map((id) => THE_SLOT[id]));
+  let text = `Te proponemos platos para ${names(open)}, según tus macros`;
+  if (picks.length) {
+    const s = daySummary(plan, todayKey());
+    // Si falta por saber lo que come en alguna comida, el total del día no diría la verdad
+    text = s && !s.rest.length && !s.missed
+      ? `Con lo previsto: ${fmt(Math.round(s.sum.kcal))} de ${fmt(s.target.kcal)} kcal y ${fmt(Math.round(s.sum.p))} de ${fmt(s.target.p)} g de proteína`
+      : `Previsto para ${names(picks.map((x) => x.slot))} · ver o cambiar`;
+  }
+  return `
+    <button class="rc rc--pick menu-card" data-action="${picks.length ? "menu-open" : "menu-new"}">
+      <span class="rc__icon">${dishIcon("bowl")}</span>
+      <span class="rc__text"><span class="rc__name">Tu menú de hoy</span><span class="rc__meta">${text}</span></span>
+      <span class="sl-plan__go" aria-hidden="true">›</span>
+    </button>
+    ${picks.length && open.length ? `<button class="link link--soft" data-action="menu-new">Proponme también <b>${names(open)}</b></button>` : ""}`;
+}
+
+// Un plato previsto en su comida: no suma hasta que se apunta
+function planRow(x, hasFood) {
+  const r = getRecipe(x.rid);
+  return `
+    <div class="plan-row">
+      <button class="entry" data-action="plan-open" data-slot="${x.slot}">
+        <span class="entry__text">
+          <span class="plan-row__tag">Previsto</span>
+          <span class="entry__name">${esc(r.name)}</span>
+          <span class="entry__amt">${servings(x.qty)} · ${fmt(Math.round(r.per.kcal * x.qty))} kcal</span>
+        </span>
+      </button>
+      <button class="plan-row__log" data-action="plan-log" data-slot="${x.slot}" aria-label="Apuntar ${esc(r.name)}">Apuntar</button>
+    </div>
+    ${hasFood ? `<button class="plan-row__drop" data-action="plan-drop" data-slot="${x.slot}">¿Has comido otra cosa? <b>Quitar lo previsto</b></button>` : ""}`;
+}
 
 // ---------- Balance semanal ----------
 function weekCard(key, target) {
@@ -151,10 +195,14 @@ export function renderToday() {
   const prevEntries = getDay(shiftDay(key, -1)).entries;
   const remind = isToday ? reminder() : null;
 
-  const meals = slotsFor(p.meals, day.entries).map((slot) => {
+  const plan = isToday && !free ? getPlan() : null;
+  const planned = plan ? todayPicks(plan) : [];
+
+  const meals = slotsFor(p.meals, [...day.entries, ...planned]).map((slot) => {
     const items = day.entries.filter((e) => e.slot === slot.id);
     const kcal = totals(items).kcal;
-    const prev = items.length ? [] : repeatable(prevEntries, slot.id);
+    const dish = planned.find((x) => x.slot === slot.id);
+    const prev = items.length || dish ? [] : repeatable(prevEntries, slot.id);
     const repeat = prev.length ? `
       <button class="repeat" data-action="repeat" data-slot="${slot.id}">
         <span class="repeat__icon" aria-hidden="true">↻</span>
@@ -177,6 +225,7 @@ export function renderToday() {
             </span>
             <span class="entry__kcal">${approx([e])}${fmt(Math.round(valuesOf(e).kcal))}</span>
           </button>`).join("")}
+        ${dish ? planRow(dish, items.length > 0) : ""}
         ${repeat}
         <div class="meal__foot">
           <button class="meal__add" data-action="add" data-slot="${slot.id}">
@@ -250,6 +299,8 @@ export function renderToday() {
       </button>
     </div>` : ""}
 
+    ${isToday && !free ? menuCard(plan, planned) : ""}
+
     <div class="meals">${meals}</div>
 
     ${weekCard(key, t.kcal)}`;
@@ -270,6 +321,24 @@ export function handleTodayAction(action, el, rerender) {
       const { undo } = changeFreeDays(getFreeDays().filter((k) => k !== key));
       keep();
       return showToast("Este día vuelve a contar", { action: "Deshacer", onAction: () => { undo(); keep(); } });
+    }
+    case "menu-new": return openPlan({ today: true, propose: openToday(), onDone: keep });
+    case "menu-open": return openPlan({ today: true, onDone: keep });
+    case "plan-open": {
+      const x = todayPicks().find((v) => v.slot === el.dataset.slot);
+      return x && openRecipe(x.rid, { slot: x.slot, qty: x.qty, onDone: keep });
+    }
+    case "plan-log": {
+      const x = todayPicks().find((v) => v.slot === el.dataset.slot);
+      if (!x) return;
+      const id = logRecipe(x.rid, x);
+      keep();
+      return showToast(`Apuntado en ${THE_SLOT[x.slot]}`.replace("en antes", "antes"), { action: "Deshacer", onAction: () => { removeEntries(x.day, [id]); keep(); } });
+    }
+    case "plan-drop": {
+      const undo = dropToday(el.dataset.slot);
+      keep();
+      return showToast("Plato quitado del menú", { action: "Deshacer", onAction: () => { undo(); keep(); } });
     }
     case "add": return openFoodSheet({ dayKey: key, slot: el.dataset.slot, onDone: keep });
     case "edit-entry": {
