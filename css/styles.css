@@ -389,6 +389,10 @@ body.ob-open { overflow: hidden; }
 
 /* Número grande + deslizador */
 .measure { margin-bottom: 28px; }
+.measure__alt { margin-top: 10px; }
+.measure__est { margin: 18px 0 6px; text-align: center; color: var(--text-2); font-size: 15px; }
+.range.is-empty { opacity: 0.45; }
+.calc__est { margin-top: 14px; font-size: 13px; }
 .bignum { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
 .bignum__input {
   width: 3ch;
@@ -1056,6 +1060,9 @@ body.ob-open:has(.ob__foot .btn--text) .toast { bottom: calc(var(--safe-bottom) 
 .list__row--btn { width: 100%; text-align: left; }
 .list__row--btn b::after { content: "›"; margin-left: 8px; color: var(--copper-hi); }
 .list__cta { font-style: normal; color: var(--copper-hi); }
+.list__cta--sub { display: block; margin-top: 2px; font-size: 13px; }
+.list__cta--sub::after { content: "›"; margin-left: 6px; }
+.list__row--btn b:has(.list__cta--sub)::after { content: none; }
 .credits { margin: 28px 4px 8px; font-size: 12px; line-height: 1.5; color: var(--text-3); text-align: center; }
 .credits a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
 .link { color: var(--copper-hi); font-size: 14px; font-weight: 500; margin-top: 16px; display: block; width: 100%; text-align: center; }
