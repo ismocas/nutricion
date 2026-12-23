@@ -1,5 +1,5 @@
 // Hoja "Prepárame la compra": días y comidas → platos propuestos → a la lista.
-import { makePlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday, lastDay } from "./planner.js";
+import { makePlan, alternatives, emptySlots, getPlan, savePlan, pendingPicks, dishesOf, isLogged, mySlots, canStartToday, lastDay, daySummary } from "./planner.js";
 import { applyPlan, buyKeys } from "./shopping.js";
 import { getRecipe, kitchenReady, myAllergensIn } from "./recipes.js";
 import { joinWords } from "./recommend.js";
@@ -25,6 +25,7 @@ export function dayLabel(key) {
   if (key === shiftDay(todayKey(), 1)) return "Mañana";
   return cap(keyToDate(key).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" }).replace(",", ""));
 }
+const THE_SLOT = { desayuno: "el desayuno", mediamanana: "la media mañana", comida: "la comida", merienda: "la merienda", cena: "la cena", recena: "antes de dormir" };
 const servings = (n) => (n === 0.5 ? "½ ración" : `${fmt(n)} ${n > 1 ? "raciones" : "ración"}`);
 const kcal = (n) => fmt(Math.round(n));
 
@@ -87,7 +88,7 @@ export function openPlan({ onDone } = {}) {
       dir, back: !!st.plan, title: "Prepárame la compra",
       body: `
         <h1 class="h1">¿Para cuántos días compras?</h1>
-        <p class="lead">Te propondremos los platos y añadiremos a tu lista solo lo que no tengas.</p>
+        <p class="lead">Te propondremos platos pensados para cumplir tus macros de cada día, y añadiremos a tu lista solo lo que no tengas.</p>
         <div class="chips chips--days" style="margin-top:24px">${[1, 2, 3, 4, 5, 6, 7].map((n) => chip(`data-days="${n}"`, n, st.days === n)).join("")}</div>
         <div class="group" style="margin-top:30px">
           <p class="group__label">¿Qué comidas preparamos?</p>
@@ -125,7 +126,7 @@ export function openPlan({ onDone } = {}) {
     const logged = isLogged(x);
     return `
       <div class="pl ${logged ? "is-done" : ""}">
-        <button class="pl__main" data-open="${esc(r.id)}">
+        <button class="pl__main" data-open="${esc(r.id)}" data-pick="${i}">
           <span class="rc__icon">${dishIcon(r.icon)}</span>
           <span class="rc__text">
             <span class="pl__slot">${slotLabel(x.slot)}</span>
@@ -139,6 +140,18 @@ export function openPlan({ onDone } = {}) {
       </div>`;
   }
 
+  // Lo que suma el día frente a su objetivo, y lo que queda para las comidas que no se planifican
+  function macrosHtml(s) {
+    if (!s) return "";
+    const one = (label, m) => `<span><small>${label}</small><b>${kcal(s.sum[m])}</b> / ${kcal(s.target[m])} g</span>`;
+    const rest = joinWords(s.rest.map((id) => THE_SLOT[id]));
+    const left = Math.round(s.left.kcal / 10) * 10, p = Math.round(s.left.p);
+    const note = s.missed ? "Aquí no están contadas las comidas de hoy que no has apuntado."
+      : s.rest.length && left > 0 ? `Te quedan unas ${fmt(left)} kcal${p > 0 ? ` y ${p} g de proteína` : ""} para ${esc(rest)}.`
+      : s.short ? "Se queda algo corto de proteína." : "";
+    return `<div class="day-sum">${one("Proteína", "p")}${one("Carbohidratos", "c")}${one("Grasas", "f")}</div>${note ? `<p class="day-sum__note">${note}</p>` : ""}`;
+  }
+
   function renderPlan(dir) {
     const isSaved = !st.changed;
     const picks = st.plan.picks.map((x, i) => ({ x, i })).filter(({ x }) => x.day >= todayKey());
@@ -150,13 +163,15 @@ export function openPlan({ onDone } = {}) {
       dir, back: st.changed, title: isSaved ? "Tu plan" : "Prepárame la compra",
       body: `
         <h1 class="h1">${isSaved ? "Lo que vas a comer" : "¿Qué te parece?"}</h1>
-        <p class="lead">${days.length ? "Toca un plato para ver la receta. Si alguno no te apetece, cámbialo." : freeLeft ? "Los días que quedan de este plan son libres." : "No hemos encontrado platos para esas comidas. Prueba con otras o crea los tuyos en Recetas."}</p>
+        <p class="lead">${days.length ? "Los platos de cada día se eligen juntos para acercarse a tus macros. Toca uno para ver la receta o cámbialo si no te apetece." : freeLeft ? "Los días que quedan de este plan son libres." : "No hemos encontrado platos para esas comidas. Prueba con otras o crea los tuyos en Recetas."}</p>
         ${days.length && none.length ? `<div class="notice"><p>Aún no tenemos platos que te encajen para ${esc(joinWords(none.map((id) => slotLabel(id).toLowerCase())))}. Si creas los tuyos en Recetas, los tendremos en cuenta.</p></div>` : ""}
         ${days.map((day) => {
           const own = picks.filter(({ x }) => x.day === day);
+          const s = daySummary(st.plan, day);
           return `
             <section class="card pan-group">
-              <h2 class="pan-group__title">${dayLabel(day)}<span>${kcal(own.reduce((a, { x }) => a + getRecipe(x.rid).per.kcal * x.qty, 0))} kcal</span></h2>
+              <h2 class="pan-group__title">${dayLabel(day)}<span>${s ? `${kcal(s.sum.kcal)} de ${kcal(s.target.kcal)}` : kcal(own.reduce((a, { x }) => a + getRecipe(x.rid).per.kcal * x.qty, 0))} kcal</span></h2>
+              ${macrosHtml(s)}
               ${own.map(({ x, i }) => pickRow(x, i)).join("")}
             </section>`;
         }).join("")}
@@ -179,11 +194,13 @@ export function openPlan({ onDone } = {}) {
       body: `
         <h1 class="h1">Elige otro plato</h1>
         <p class="lead">En lugar de ${esc(now.name)}. Primero, los que mejor te encajan.</p>
-        <div class="rc-list" style="margin-top:20px">${st.options.map((o) => {
+        <div class="rc-list" style="margin-top:20px">${st.options.map((o, i) => {
           const r = getRecipe(o.rid);
+          const head = !st.options.some((x) => x.far) || (i && o.far === st.options[i - 1].far) ? ""
+            : `<p class="res-head">${o.far ? "Se alejan de tus macros de ese día" : "Encajan con tus macros"}</p>`;
           const extra = buyKeys(r).filter((k) => !have.has(k)).length;
           const warn = r.mine ? myAllergensIn(r) : [];
-          return `
+          return `${head}
             <button class="rc rc--opt" data-choice="${esc(o.rid)}" aria-pressed="${st.choice === o.rid}">
               <span class="rc__icon">${dishIcon(r.icon)}</span>
               <span class="rc__text">
@@ -224,7 +241,9 @@ export function openPlan({ onDone } = {}) {
     if (d.days) { st.days = Number(d.days); return render(0); }
     if (d.slot) { st.slots.has(d.slot) ? st.slots.delete(d.slot) : st.slots.add(d.slot); return render(0); }
     if (d.start) { st.start = d.start; return render(0); }
-    if (d.open) return openRecipe(d.open, { onDone: () => { if (root.isConnected) { render(0); onDone?.(); } } });
+    // Hoy, la receta se abre ya con la comida y las raciones del plan
+    const pick = d.pick && st.plan.picks[Number(d.pick)];
+    if (d.open) return openRecipe(d.open, { ...(pick?.day === todayKey() && !isLogged(pick) && { slot: pick.slot, qty: pick.qty }), onDone: () => { if (root.isConnected) { render(0); onDone?.(); } } });
     if (d.swap) {
       st.pick = Number(d.swap); st.choice = null;
       st.options = alternatives(st.plan, st.plan.picks[st.pick]);
