@@ -1,7 +1,7 @@
 // Pantalla Recetas: buscador, filtros y lista por tipo de comida.
 // Solo muestra lo que se puede cocinar con los utensilios marcados y sin las alergias del perfil.
 import { MEALS, searchRecipes, kitchenReady, hiddenCount, cardLines } from "./recipes.js";
-import { applyFilter, countActive, filterButton, activeHtml, removeFilter, openFilters } from "./filters.js";
+import { applyFilter, countActive, filterButton, activeHtml, removeFilter, openFilters, isNoCook, toggleNoCook } from "./filters.js";
 import { getKitchen } from "./kitchen.js";
 import { openKitchenSetup } from "./kitchensheet.js";
 import { showToolsTab, showPantryTab } from "./cocina.js";
@@ -122,6 +122,7 @@ function barHtml() {
   return `
     ${filterButton(st.filter, 'data-action="rc-filter"')}
     ${getDishes().length ? chip('data-action="rc-mine"', "Mis platos", st.mine) : ""}
+    ${chip('data-action="rc-nocook"', "Sin cocinar", isNoCook(st.filter))}
     ${MEALS.map((m) => chip(`data-action="rc-meal" data-meal="${m.id}"`, m.plural, meals.includes(m.id))).join("")}`;
 }
 
@@ -166,6 +167,7 @@ export function handleRecetasAction(action, el, route) {
     case "rc-tools": showToolsTab(); location.hash = "#/cocina"; return;
     case "rc-filter": return openFilters({ filter: st.filter, list: searchRecipes(st), onApply: (f) => { setFilter(f); window.scrollTo(0, 0); } });
     case "rc-unfilter": return setFilter(removeFilter(st.filter, el.dataset.key));
+    case "rc-nocook": return setFilter(toggleNoCook(st.filter));
     // Atajo: deja solo esa comida, o la quita si ya estaba
     case "rc-meal": {
       const { meal } = el.dataset, now = st.filter.meal || [];

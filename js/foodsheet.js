@@ -16,7 +16,7 @@ import { shopLabel } from "./shops.js";
 import { openShopSheet } from "./shopsheet.js";
 import { intolerancesIn, intolerancesInFood, intoleranceText, feelsBad, hasIntolerances } from "./intolerances.js";
 import { getRecipe, searchRecipes, kitchenReady, mealLabel, cardLines } from "./recipes.js";
-import { applyFilter, countActive, filterButton, activeHtml, removeFilter, openFilters } from "./filters.js";
+import { applyFilter, countActive, filterButton, activeHtml, removeFilter, openFilters, isNoCook, toggleNoCook } from "./filters.js";
 import { availability, missingText, hasPantry, joinWords, SLOT_MEAL } from "./recommend.js";
 import { openRecipe } from "./recipesheet.js";
 import { openEatOut } from "./outsheet.js";
@@ -288,7 +288,7 @@ function recipesTabHtml() {
   const sweets = free || meal === "desayuno" ? [] : every.filter((r) => r.meals.includes("postre") && !r.meals.includes(meal));
   const mine = list.filter((r) => r.mine), app = list.filter((r) => !r.mine);
   const pantryOn = hasPantry();
-  let html = ready ? `<div class="rec-filter">${filterButton(f, 'data-a="filter"')}${meal === "desayuno" ? "" : `<button class="chip" data-a="sweets" aria-pressed="${onlySweets(f)}">Postres</button>`}</div>${activeHtml(f, "data-unfilter")}` : "";
+  let html = ready ? `<div class="rec-filter">${filterButton(f, 'data-a="filter"')}<button class="chip" data-a="nocook" aria-pressed="${isNoCook(f)}">Sin cocinar</button>${meal === "desayuno" ? "" : `<button class="chip" data-a="sweets" aria-pressed="${onlySweets(f)}">Postres</button>`}</div>${activeHtml(f, "data-unfilter")}` : "";
   if (list.length || sweets.length) html += `<p class="rec-tip">Toca una receta para ver cómo se hace, o <b>+</b> para añadirla directamente.</p>`;
   if (mine.length) html += sectionHead("Tus platos") + mine.map((r) => recipeCard(r)).join("");
   if (ready && pantryOn) {
@@ -852,6 +852,7 @@ function onClick(e) {
   }
   if (d.a === "more-recipes") { s.moreRecipes = true; return refreshResults(true); }
   if (d.a === "filter") return openFilters({ filter: s.filter || {}, list: recipesShown(), onApply: (f) => { s.filter = f; refreshResults(); } });
+  if (d.a === "nocook") { s.filter = toggleNoCook(s.filter || {}); return refreshResults(); }
   if (d.a === "sweets") { const f = s.filter || {}; s.filter = { ...f, meal: onlySweets(f) ? [] : ["postre"] }; return refreshResults(); }
   if (d.unfilter !== undefined) { s.filter = removeFilter(s.filter, d.unfilter); return refreshResults(); }
   if (d.a === "all-meals") { s.allMeals = !s.allMeals; return refreshResults(); }

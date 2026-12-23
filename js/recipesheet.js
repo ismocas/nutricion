@@ -2,7 +2,7 @@
 import { openDishEditor } from "./dishsheet.js";
 import { getDish, deleteDish } from "./mydishes.js";
 import { storage } from "./storage.js";
-import { getRecipe, recipeFood, asDraft, myAllergensIn, amountFor, cleanName, needText, stepsFor, mealLabel, defaultSlot, suggestServings, portionItems, withMods, people, timeText } from "./recipes.js";
+import { getRecipe, recipeFood, asDraft, myAllergensIn, amountFor, cleanName, needText, stepsFor, mealLabel, defaultSlot, suggestServings, portionItems, withMods, people, timeText, valuesIn } from "./recipes.js";
 import { availability, missingText, hasPantry, joinWords } from "./recommend.js";
 import { dishIcon } from "./icons.js";
 import { fmt, getProfile, getTargets } from "./profile.js";
@@ -35,7 +35,7 @@ export function openRecipe(id, opts = {}) {
   if (!base) return;
   const entry = entryId ? getDay(dayKey).entries.find((e) => e.id === entryId) : null;
   const r = withMods(base, entry?.mods);
-  const st = { view: "detail", cook: base.serves, askDelete: false, slot: null, qty: 1, touched: false, marks: {}, entryId: null, day: dayKey, started: false, direct: !!direct, items: null, showItems: false };
+  const st = { view: "detail", cook: base.serves, askDelete: false, slot: null, qty: 1, touched: false, marks: {}, entryId: null, day: dayKey, started: false, direct: !!direct, items: null, showItems: false, open: new Set() };
   const isToday = dayKey === todayKey();
 
   const root = document.createElement("div");
@@ -81,10 +81,20 @@ export function openRecipe(id, opts = {}) {
   const basicsHtml = have?.basics.length
     ? `<p class="group__hint" style="margin-top:12px">Comprueba que te queda ${esc(joinWords(have.basics))}: no lo tienes apuntado en tu cocina.</p>` : "";
 
-  const ingsHtml = () => r.ings.map((it) => {
+  // Al tocar un ingrediente: lo que suma a la receta con las cantidades que se ven
+  const gr = (n) => `${n >= 10 || n < 0.05 ? fmt(Math.round(n)) : String(Math.round(n * 10) / 10).replace(".", ",")}\u00a0g`;
+  const macroLine = (v) => `${gr(v.p)} de proteína · ${gr(v.c)} de carbohidratos · ${gr(v.f)} de grasas`;
+  function ingMacros(it) {
+    const v = valuesIn(r, it, st.cook);
+    if (!v) return "<p>Apenas suma: no lo contamos.</p>";
+    const one = valuesIn(r, it, 1);
+    return `<p><b>${kcalOf(v.kcal)} kcal</b>${st.cook > 1 ? ` para ${people(st.cook)}` : ""}</p><p>${macroLine(v)}</p>${st.cook > 1 ? `<p class="ri__one">En 1 ración: ${kcalOf(one.kcal)} kcal · ${macroLine(one)}</p>` : ""}`;
+  }
+  const ingsHtml = () => r.ings.map((it, i) => {
     const a = amountFor(r, it, st.cook);
     const s = ingState(it.id);
-    return `<li class="ri ${s.cls}"><span class="ri__name">${s.mark}<span>${esc(it.name)}${s.note}</span></span><span class="ri__amt"><b>${esc(a.main)}</b>${a.sub ? `<small>${a.sub}</small>` : ""}</span></li>`;
+    const open = st.open.has(i);
+    return `<li class="ri ${s.cls}"><button class="ri__btn" data-ing="${i}" aria-expanded="${open}"><span class="ri__name">${s.mark}<span>${esc(it.name)}${s.note}</span></span><span class="ri__amt"><b>${esc(a.main)}</b>${a.sub ? `<small>${a.sub}</small>` : ""}</span></button>${open ? `<div class="ri__macros">${ingMacros(it)}</div>` : ""}</li>`;
   }).join("");
 
   // Lo que falta, a la lista de la compra (con las raciones que se estén viendo)
@@ -188,6 +198,7 @@ export function openRecipe(id, opts = {}) {
             </div>
           </div>
           ${have ? `<p class="ri-sum">${esc(missingText(have))}</p>` : ""}
+          <p class="ri-tip">Toca un ingrediente para ver sus calorías y macros.</p>
           <ul class="ri-list" data-ings>${ingsHtml()}</ul>
           ${basicsHtml}
           <div class="rd__buy" data-buy>${buyHtml()}</div>
@@ -422,6 +433,12 @@ export function openRecipe(id, opts = {}) {
     if (!t) return;
     const d = t.dataset;
     if (d.cook) return setCook(st.cook + Number(d.cook));
+    if (d.ing) {
+      const i = Number(d.ing), box = root.querySelector("[data-ings]");
+      if (!st.open.delete(i)) st.open.add(i);
+      box.innerHTML = ingsHtml();
+      return box.querySelector(`[data-ing="${i}"]`).focus({ preventScroll: true });
+    }
     if (d.slot) {
       st.slot = d.slot;
       // Si no has tocado la cantidad, se recalcula para la nueva franja

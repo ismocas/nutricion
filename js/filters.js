@@ -56,6 +56,9 @@ export function applyFilter(list, f) {
   const used = GROUPS.filter((g) => f[g.id]?.length);
   return used.length ? list.filter((r) => used.every((g) => passes(g, g.of(r), f[g.id]))) : list;
 }
+// Atajo «Sin cocinar»: lo pone solo o lo quita
+export const isNoCook = (f) => f.tool?.length === 1 && f.tool[0] === "nada";
+export const toggleNoCook = (f) => ({ ...f, tool: isNoCook(f) ? [] : ["nada"] });
 export const countActive = (f) => GROUPS.reduce((n, g) => n + (f[g.id]?.length || 0), 0);
 
 // ---------- Botón y resumen de lo elegido ----------

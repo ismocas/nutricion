@@ -5,6 +5,7 @@ import { RECIPES_MUNDO } from "./recipes-mundo.js";
 import { RECIPES_DULCES } from "./recipes-dulces.js";
 import { RECIPES_PICOTEO } from "./recipes-picoteo.js";
 import { RECIPES_LIGERAS } from "./recipes-ligeras.js";
+import { RECIPES_RAPIDAS } from "./recipes-rapidas.js";
 import { tagsOf, ALSO_DESSERT } from "./recipe-tags.js";
 import { getFood, norm, pluralize } from "./foods.js";
 import { ingredient, getKitchen, hasStove } from "./kitchen.js";
@@ -37,7 +38,7 @@ let cache = null;
 
 // Se calcula la primera vez que hace falta y se guarda en memoria
 export function allRecipes() {
-  cache ??= [...RECIPE_DATA, ...RECIPES_ES, ...RECIPES_MUNDO, ...RECIPES_DULCES, ...RECIPES_PICOTEO, ...RECIPES_LIGERAS].map((data) => {
+  cache ??= [...RECIPE_DATA, ...RECIPES_ES, ...RECIPES_MUNDO, ...RECIPES_DULCES, ...RECIPES_PICOTEO, ...RECIPES_LIGERAS, ...RECIPES_RAPIDAS].map((data) => {
     const r = { serves: 1, ...data, ...tagsOf(data) }; // si no dice otra cosa, está escrita para 1 persona
     if (ALSO_DESSERT.includes(r.id)) r.meals = [...r.meals, "postre"];
     const ings = r.ing.map(parseIng).map((i) => ({ ...i, name: cleanName(i.id), cat: getFood(i.id)?.cat }));
@@ -168,11 +169,13 @@ export function canCook(r) {
   return r.need.every((group) => group.split("|").some((t) => owns(t, tools)));
 }
 
-// Con qué se puede hacer, de lo que tiene: ["fuego", "horno"] · ["nada"] si no hay que cocinar
+// Con qué se puede hacer, de lo que tiene: ["fuego", "horno"]. "nada" si no hay que cocinar
+// (triturar no es cocinar: un batido también cuenta)
+export const noCook = (r) => !r.mine && r.need.every((group) => group.includes("batidora"));
 export function needsOf(r) {
   if (r.mine) return [];
   const { tools } = getKitchen();
-  return r.need.length ? [...new Set(r.need.flatMap((group) => group.split("|").filter((t) => owns(t, tools))))] : ["nada"];
+  return [...(noCook(r) ? ["nada"] : []), ...new Set(r.need.flatMap((group) => group.split("|").filter((t) => owns(t, tools))))];
 }
 
 // Cuántas recetas quedan ocultas y por qué (para poder explicarlo)
@@ -240,6 +243,13 @@ function scaleText(text, k) {
   const c = countText(n);
   const word = m[2].replace(/s$/, ""); // "2 vasos" → vaso
   return `${c.text} ${c.plural ? pluralize(word, 2) : word}${m[3]}`;
+}
+
+// Lo que suma un ingrediente en las raciones indicadas. null si no se cuenta (sal, especias…)
+export function valuesIn(r, it, servings) {
+  if (it.text) return null;
+  const v = it.item?.per100 || getFood(it.id).per100, k = (it.grams * servings) / r.serves / 100;
+  return Object.fromEntries(KEYS.map((x) => [x, v[x] * k]));
 }
 
 // { main: "2 uds", sub: "110 g" } para las raciones indicadas
